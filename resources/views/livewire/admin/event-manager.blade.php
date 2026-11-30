@@ -81,6 +81,161 @@
         </div>
     @endif
 
+    <!-- ========================================================== -->
+    <!-- BARRA DE BÚSQUEDA Y CONTROL (Buscador, Temporadas, Responsable y Vista) -->
+    <!-- ========================================================== -->
+    <div class="bg-white/90 dark:bg-slate-900/90 border border-gray-200 dark:border-slate-800 rounded-3xl p-3.5 sm:p-4 mb-4 shadow-sm backdrop-blur-xs space-y-3">
+        <!-- Fila 1: Buscador en tiempo real + Selector de Modo de Vista -->
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <!-- Buscador Instantáneo -->
+            <div class="relative flex-1">
+                <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400 dark:text-slate-500">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                </div>
+                <input type="text"
+                       wire:model.live.debounce.250ms="search"
+                       placeholder="Buscar por cliente, evento, lugar, fecha, teléfono, notas..."
+                       class="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm bg-gray-50 dark:bg-slate-950/70 border border-gray-200 dark:border-slate-800 rounded-2xl text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition" />
+                @if(!empty($search))
+                    <button type="button"
+                            wire:click="clearSearch"
+                            class="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 cursor-pointer text-xs"
+                            title="Limpiar búsqueda">
+                        ✕
+                    </button>
+                @endif
+            </div>
+
+            <!-- Conmutador de Modo de Vista (Auto, Tarjetas, Tabla) -->
+            <div class="inline-flex items-center bg-gray-100 dark:bg-slate-950 p-1 rounded-2xl border border-gray-200 dark:border-slate-800 shrink-0 self-end sm:self-auto">
+                <button type="button"
+                        wire:click="setViewMode('auto')"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 {{ $view_mode === 'auto' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700' }}"
+                        title="Adaptativo: Tarjetas en móvil y tabla en ordenador">
+                    <span>📱 Auto</span>
+                </button>
+                <button type="button"
+                        wire:click="setViewMode('cards')"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 {{ $view_mode === 'cards' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700' }}"
+                        title="Ver siempre en tarjetas visuales">
+                    <span>🗂️ Tarjetas</span>
+                </button>
+                <button type="button"
+                        wire:click="setViewMode('table')"
+                        class="px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1 {{ $view_mode === 'table' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700' }}"
+                        title="Ver siempre en tabla compacta">
+                    <span>📄 Tabla</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Fila 2: Filtros de Temporada / Año y Responsable Comercial -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2 border-t border-gray-100 dark:border-slate-800/80">
+            <!-- Selector de Temporadas / Años -->
+            <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-slate-500 shrink-0 mr-1 flex items-center gap-1">
+                    <span>📅</span> Temporada:
+                </span>
+                <button type="button"
+                        wire:click="setYearFilter('all')"
+                        class="px-2.5 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer {{ $year_filter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700' }}">
+                    Todas ({{ $yearCounts['all'] ?? 0 }})
+                </button>
+                @foreach($availableYears as $yr)
+                    <button type="button"
+                            wire:click="setYearFilter('{{ $yr }}')"
+                            class="px-2.5 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1 {{ $year_filter == $yr ? 'bg-indigo-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700' }}">
+                        <span>{{ $yr }}</span>
+                        <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $year_filter == $yr ? 'bg-white/20 text-white font-black' : 'font-extrabold opacity-75' }}">
+                            {{ $yearCounts[$yr] ?? 0 }}
+                        </span>
+                    </button>
+                @endforeach
+            </div>
+
+            <!-- Selector de "Atendido por" -->
+            <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
+                <span class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-slate-500 shrink-0 mr-1 flex items-center gap-1">
+                    <span>👤</span> Atendido por:
+                </span>
+                <button type="button"
+                        wire:click="setManagerFilter('all')"
+                        class="px-2.5 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer {{ $manager_filter === 'all' ? 'bg-purple-600 text-white shadow-xs' : 'bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-slate-700' }}">
+                    Todos
+                </button>
+                <button type="button"
+                        wire:click="setManagerFilter('Miguel')"
+                        class="px-2.5 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1 {{ $manager_filter === 'Miguel' ? 'bg-purple-600 text-white shadow-xs' : 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-800' }}">
+                    <span>👑 Miguel</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $manager_filter === 'Miguel' ? 'bg-white/20 text-white font-black' : 'font-extrabold opacity-75' }}">
+                        {{ $managerCounts['Miguel'] ?? 0 }}
+                    </span>
+                </button>
+                <button type="button"
+                        wire:click="setManagerFilter('Fran')"
+                        class="px-2.5 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1 {{ $manager_filter === 'Fran' ? 'bg-purple-600 text-white shadow-xs' : 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-800' }}">
+                    <span>🎧 Fran</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $manager_filter === 'Fran' ? 'bg-white/20 text-white font-black' : 'font-extrabold opacity-75' }}">
+                        {{ $managerCounts['Fran'] ?? 0 }}
+                    </span>
+                </button>
+                <button type="button"
+                        wire:click="setManagerFilter('Ezequiel')"
+                        class="px-2.5 py-1 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1 {{ $manager_filter === 'Ezequiel' ? 'bg-purple-600 text-white shadow-xs' : 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 hover:bg-purple-100 border border-purple-200 dark:border-purple-800' }}">
+                    <span>🎩 Ezequiel</span>
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $manager_filter === 'Ezequiel' ? 'bg-white/20 text-white font-black' : 'font-extrabold opacity-75' }}">
+                        {{ $managerCounts['Ezequiel'] ?? 0 }}
+                    </span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Indicador de filtros activos si hay búsqueda o filtros aplicados -->
+        @if(!empty($search) || $year_filter !== 'all' || $manager_filter !== 'all' || $source_filter !== 'all' || $status_filter !== 'all')
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-slate-800/80 text-xs text-gray-500 dark:text-slate-400">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-extrabold text-gray-700 dark:text-slate-300">Filtros activos:</span>
+                    @if(!empty($search))
+                        <span class="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800 font-semibold inline-flex items-center gap-1">
+                            🔍 "{{ $search }}"
+                            <button type="button" wire:click="clearSearch" class="hover:text-indigo-900 cursor-pointer">✕</button>
+                        </span>
+                    @endif
+                    @if($year_filter !== 'all')
+                        <span class="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800 font-semibold inline-flex items-center gap-1">
+                            📅 {{ $year_filter }}
+                            <button type="button" wire:click="setYearFilter('all')" class="hover:text-indigo-900 cursor-pointer">✕</button>
+                        </span>
+                    @endif
+                    @if($manager_filter !== 'all')
+                        <span class="bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-lg border border-purple-200 dark:border-purple-800 font-semibold inline-flex items-center gap-1">
+                            👤 {{ $manager_filter }}
+                            <button type="button" wire:click="setManagerFilter('all')" class="hover:text-purple-900 cursor-pointer">✕</button>
+                        </span>
+                    @endif
+                    @if($source_filter !== 'all')
+                        <span class="bg-fuchsia-50 dark:bg-fuchsia-950/50 text-fuchsia-700 dark:text-fuchsia-300 px-2 py-0.5 rounded-lg border border-fuchsia-200 dark:border-fuchsia-800 font-semibold inline-flex items-center gap-1">
+                            🎯 {{ $source_filter }}
+                            <button type="button" wire:click="setSourceFilter('all')" class="hover:text-fuchsia-900 cursor-pointer">✕</button>
+                        </span>
+                    @endif
+                    @if($status_filter !== 'all')
+                        <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 font-semibold inline-flex items-center gap-1">
+                            ⚡ {{ $status_filter }}
+                            <button type="button" wire:click="setStatusFilter('all')" class="hover:text-slate-900 cursor-pointer">✕</button>
+                        </span>
+                    @endif
+                    <button type="button" wire:click="resetAllFilters" class="text-indigo-600 dark:text-indigo-400 hover:underline font-bold text-[11px] ml-1 cursor-pointer">
+                        Restablecer todos
+                    </button>
+                </div>
+                <span class="text-[11px] font-bold text-gray-600 dark:text-slate-300">
+                    {{ $events->count() }} {{ $events->count() === 1 ? 'evento encontrado' : 'eventos encontrados' }}
+                </span>
+            </div>
+        @endif
+    </div>
+
     <!-- FILTROS RÁPIDOS POR ESTADO + INTERRUPTORES (SWITCHES) PARA OCULTAR/MOSTRAR COMPLETADOS Y CANCELADOS -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4 w-full">
         <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-1">
@@ -174,49 +329,55 @@
     </div>
 
     <!-- ========================================================== -->
-    <!-- VISTA MÓVIL Y TABLET: TARJETAS RESPONSIVAS (< 1024px)      -->
+    <!-- VISTA MÓVIL Y TABLET: TARJETAS RESPONSIVAS (O MODO TARJETAS) -->
     <!-- ========================================================== -->
-    <div class="block lg:hidden space-y-3 mb-6">
+    <div class="{{ $view_mode === 'cards' ? 'block' : ($view_mode === 'auto' ? 'block lg:hidden' : 'hidden') }} {{ $view_mode === 'cards' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6' : 'space-y-3 mb-6' }}">
         @forelse($events as $event)
-            <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 border border-gray-200 dark:border-slate-800 shadow-sm transition space-y-2.5">
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-3.5 sm:p-4 border border-gray-200 dark:border-slate-800 shadow-sm hover:shadow-md transition space-y-3">
                 
-                <!-- Encabezado de Tarjeta: Nombre clicable + Botón Gestionar Inmediato Arriba -->
-                <div class="flex items-start justify-between gap-2 border-b border-gray-100 dark:border-slate-800 pb-2.5">
-                    <a href="{{ route('admin.events.show', $event->id) }}" class="flex items-center gap-2 min-w-0 flex-1 group">
-                        <span class="text-lg p-1.5 bg-indigo-50 dark:bg-slate-800 rounded-xl shrink-0">{{ $event->event_type_icon }}</span>
-                        <div class="min-w-0 flex-1">
-                            <h3 class="font-extrabold text-sm text-gray-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 truncate leading-tight transition">
-                                {{ $event->name }}
-                            </h3>
-                            <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
-                                <span class="text-[10px] text-indigo-700 dark:text-indigo-400 font-bold uppercase tracking-wider">
-                                    {{ $event->event_type_label }}
-                                </span>
-                                <span class="px-2 py-0.2 text-[10px] font-bold rounded-full border {{ $event->status_badge_class }}">
-                                    {{ $event->status_icon }} {{ $event->status_label }}
-                                </span>
-                                @if($event->lead_source_info)
-                                    <span class="px-2 py-0.2 text-[10px] font-bold rounded-full border {{ $event->lead_source_info['badge_class'] }}" title="Canal: {{ $event->lead_source_info['label'] }}">
-                                        {{ $event->lead_source_info['icon'] }} {{ $event->lead_source_info['short_label'] }}
-                                    </span>
-                                @endif
-                                <span class="px-2 py-0.2 text-[10px] font-bold rounded-full border bg-purple-50 dark:bg-purple-950/50 text-purple-900 dark:text-purple-200 border-purple-200 dark:border-purple-800" title="Atendido por {{ $event->manager_name }}">
-                                    {{ $event->manager_icon }} {{ $event->manager_name }}
-                                </span>
-                            </div>
+                <!-- Encabezado de Tarjeta: Bloque Calendario + Título y Badges -->
+                <div class="flex items-start gap-3">
+                    <!-- Bloque Calendario Visual -->
+                    <div class="flex flex-col items-center justify-between w-14 sm:w-16 h-16 sm:h-18 bg-white dark:bg-slate-800 rounded-2xl border border-indigo-200/90 dark:border-indigo-900/60 shrink-0 text-center shadow-xs overflow-hidden">
+                        <div class="w-full bg-indigo-600 dark:bg-indigo-500 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-wider py-0.5 leading-tight">
+                            {{ $event->event_date ? strtoupper(rtrim($event->event_date->translatedFormat('M'), '.')) : 'S/F' }}
                         </div>
-                    </a>
+                        <div class="flex-1 flex flex-col items-center justify-center py-0.5">
+                            <span class="text-xl sm:text-2xl font-black text-gray-900 dark:text-white leading-none">
+                                {{ $event->event_date ? $event->event_date->format('d') : '?' }}
+                            </span>
+                            <span class="text-[9px] font-bold text-gray-400 dark:text-slate-400 mt-0.5 leading-none">
+                                {{ $event->event_date ? $event->event_date->format('Y') : '' }}
+                            </span>
+                        </div>
+                    </div>
 
-                    <!-- Acceso Rápido Directo en Cabecera (Siempre visible sin hacer scroll) -->
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <a href="{{ route('admin.events.show', $event->id) }}" class="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-extrabold text-xs px-3 py-2 rounded-xl shadow-xs transition">
-                            <span>⚙️</span>
-                            <span>Gestionar</span>
-                            <span>→</span>
+                    <!-- Título, Badges y Tipo -->
+                    <div class="min-w-0 flex-1">
+                        <a href="{{ route('admin.events.show', $event->id) }}" class="group block">
+                            <h3 class="font-extrabold text-sm sm:text-base text-gray-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 leading-snug transition flex items-center gap-1.5">
+                                <span class="shrink-0">{{ $event->event_type_icon }}</span>
+                                <span class="truncate">{{ $event->name }}</span>
+                            </h3>
                         </a>
+
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border {{ $event->status_badge_class }}">
+                                {{ $event->status_icon }} {{ $event->status_label }}
+                            </span>
+                            @if($event->lead_source_info)
+                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border {{ $event->lead_source_info['badge_class'] }}" title="Canal: {{ $event->lead_source_info['label'] }}">
+                                    {{ $event->lead_source_info['icon'] }} {{ $event->lead_source_info['short_label'] }}
+                                </span>
+                            @endif
+                            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full border bg-purple-50 dark:bg-purple-950/50 text-purple-900 dark:text-purple-200 border-purple-200 dark:border-purple-800" title="Atendido por {{ $event->manager_name }}">
+                                {{ $event->manager_icon }} {{ $event->manager_name }}
+                            </span>
+                        </div>
                     </div>
                 </div>
 
+                <!-- Avisos de Urgencia / Seguimiento -->
                 @if($event->status === 'no_response')
                     <div class="flex flex-wrap items-center justify-between gap-2 bg-purple-50/80 dark:bg-purple-950/40 px-2.5 py-1.5 rounded-xl border border-purple-200 dark:border-purple-800/60">
                         <span class="text-[11px] font-semibold {{ $event->no_response_urgency_level === 'critical' ? 'text-rose-600 font-bold' : ($event->no_response_urgency_level === 'warning' ? 'text-amber-600 font-bold' : 'text-purple-700 dark:text-purple-300') }}">
@@ -259,20 +420,24 @@
                     </div>
                 @endif
 
-                <!-- Detalles Rápidos: Fecha, Lugar y Cliente -->
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                    <div class="bg-gray-50 dark:bg-slate-800/60 p-2 rounded-xl border border-gray-100 dark:border-slate-800">
-                        <span class="text-[10px] text-gray-400 dark:text-gray-400 uppercase font-bold block">📅 Fecha</span>
-                        <span class="font-bold text-gray-800 dark:text-slate-200">{{ $event->event_date ? $event->event_date->format('d/m/Y') : 'Por definir' }}</span>
+                <!-- Detalles Rápidos: Lugar y Cliente con botones directos -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <!-- Lugar / Finca -->
+                    <div class="bg-gray-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-gray-100 dark:border-slate-800 flex items-center gap-2">
+                        <span class="text-base shrink-0">📍</span>
+                        <div class="min-w-0 flex-1">
+                            <span class="text-[10px] text-gray-400 dark:text-gray-400 uppercase font-bold block">Lugar / Finca</span>
+                            <span class="font-bold text-gray-800 dark:text-slate-200 truncate block" title="{{ $event->location }}">{{ $event->location ?: 'Por definir' }}</span>
+                        </div>
                     </div>
-                    <div class="bg-gray-50 dark:bg-slate-800/60 p-2 rounded-xl border border-gray-100 dark:border-slate-800">
-                        <span class="text-[10px] text-gray-400 dark:text-gray-400 uppercase font-bold block">📍 Lugar</span>
-                        <span class="font-bold text-gray-800 dark:text-slate-200 truncate block" title="{{ $event->location }}">{{ $event->location }}</span>
-                    </div>
-                    <div class="col-span-2 sm:col-span-1 bg-gray-50 dark:bg-slate-800/60 p-2 rounded-xl border border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                        <div class="min-w-0">
+
+                    <!-- Cliente con botones rápidos de contacto -->
+                    <div class="bg-gray-50 dark:bg-slate-800/60 p-2.5 rounded-2xl border border-gray-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <div class="min-w-0 flex-1">
                             <span class="text-[10px] text-gray-400 dark:text-gray-400 uppercase font-bold block">👤 Cliente</span>
-                            <span class="font-bold text-gray-800 dark:text-slate-200 truncate block">{{ $event->client ? $event->client->name : 'Sin asignar' }}</span>
+                            <span class="font-bold text-gray-800 dark:text-slate-200 truncate block" title="{{ $event->client ? $event->client->name : 'Sin asignar' }}">
+                                {{ $event->client ? $event->client->name : 'Sin asignar' }}
+                            </span>
                         </div>
                         @if($event->client && $event->client->phone)
                             @php
@@ -281,20 +446,25 @@
                                     $cPhone = '34' . $cPhone;
                                 }
                             @endphp
-                            <a href="https://wa.me/{{ $cPhone }}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 border border-emerald-300 dark:border-emerald-800 px-2 py-1 rounded-lg transition shrink-0" title="Abrir chat de WhatsApp">
-                                💬 WA
-                            </a>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <a href="https://wa.me/{{ $cPhone }}" target="_blank" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 border border-emerald-300 dark:border-emerald-800 px-2 py-1 rounded-xl transition" title="Abrir chat de WhatsApp">
+                                    💬 WA
+                                </a>
+                                <a href="tel:{{ $event->client->phone }}" class="inline-flex items-center text-[11px] font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 border border-blue-300 dark:border-blue-800 px-2 py-1 rounded-xl transition" title="Llamar">
+                                    📞
+                                </a>
+                            </div>
                         @elseif($event->client_contact_email)
-                            <button type="button" wire:click="promptFollowup({{ $event->id }})" class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 border border-indigo-300 dark:border-indigo-800 px-2 py-1 rounded-lg transition shrink-0 cursor-pointer" title="{{ $event->client_contact_email }}">
+                            <button type="button" wire:click="promptFollowup({{ $event->id }})" class="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 border border-indigo-300 dark:border-indigo-800 px-2 py-1 rounded-xl transition shrink-0 cursor-pointer" title="{{ $event->client_contact_email }}">
                                 📧 Email
                             </button>
                         @endif
                     </div>
                 </div>
 
-                <!-- Montaje, Baile y Personal en línea compacta -->
-                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] pt-0.5">
-                    <div class="flex flex-wrap items-center gap-1.5">
+                <!-- Montaje, Baile, Personal y Acciones Inferiores -->
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-slate-800/80">
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                         @if($event->dj)
                             <span class="bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-bold px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-900/60 inline-flex items-center gap-1">
                                 🎧 {{ $event->dj->name }}
@@ -304,7 +474,7 @@
                             $mobileAsts = $event->all_assistants;
                         @endphp
                         @if($mobileAsts->isNotEmpty())
-                            <span class="bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-900/60 inline-flex items-center gap-1">
+                            <span class="bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 font-bold px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-900/60 inline-flex items-center gap-1" title="{{ $mobileAsts->pluck('name')->implode(', ') }}">
                                 👷‍♂️ {{ $mobileAsts->pluck('name')->implode(', ') }}
                             </span>
                         @endif
@@ -315,34 +485,44 @@
                         @endif
                     </div>
 
-                    <!-- Acciones Rápidas Secundarias (Editar / Eliminar) -->
-                    <div class="flex items-center gap-1.5 ml-auto">
-                        <button type="button" wire:click="openEditModal({{ $event->id }})" class="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold text-[11px] transition cursor-pointer inline-flex items-center gap-1" title="Editar Evento">
-                            <span>✏️</span>
-                            <span>Editar</span>
+                    <!-- Botón Principal Gestionar + Acciones Rápidas -->
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" wire:click="openEditModal({{ $event->id }})" class="p-2 rounded-xl bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-slate-700 text-xs transition cursor-pointer" title="Editar Evento">
+                            ✏️
                         </button>
                         @if(auth()->user()->role === 'admin')
-                            <button type="button" wire:click="deleteEvent({{ $event->id }})" wire:confirm="¿Estás seguro de que deseas eliminar permanentemente el evento '{{ $event->name }}'?" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 font-bold text-[11px] transition cursor-pointer" title="Eliminar Evento">
+                            <button type="button" wire:click="deleteEvent({{ $event->id }})" wire:confirm="¿Estás seguro de que deseas eliminar permanentemente el evento '{{ $event->name }}'?" class="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 text-xs transition cursor-pointer" title="Eliminar Evento">
                                 🗑️
                             </button>
                         @endif
+                        <a href="{{ route('admin.events.show', $event->id) }}" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-extrabold text-xs px-3.5 py-2 rounded-xl shadow-xs transition">
+                            <span>⚙️ Gestionar</span>
+                            <span>→</span>
+                        </a>
                     </div>
                 </div>
 
             </div>
         @empty
-            <div class="p-8 text-center bg-white dark:bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-800 text-gray-500 dark:text-gray-400">
-                <span class="text-3xl block mb-2">🎉</span>
-                <p class="font-bold text-sm">No hay eventos registrados.</p>
-                <p class="text-xs text-gray-400 mt-1">Crea tu primer evento pulsando en el botón superior.</p>
+            <div class="col-span-full p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-gray-200 dark:border-slate-800 text-gray-500 dark:text-gray-400">
+                <span class="text-4xl block mb-2">🔍</span>
+                <p class="font-bold text-sm text-gray-800 dark:text-slate-200">No se han encontrado eventos con los filtros actuales</p>
+                @if(!empty($search) || $year_filter !== 'all' || $manager_filter !== 'all' || $status_filter !== 'all' || $source_filter !== 'all')
+                    <p class="text-xs text-gray-400 mt-1 mb-3">Prueba a buscar con otras palabras o restablece los filtros.</p>
+                    <button type="button" wire:click="resetAllFilters" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs cursor-pointer">
+                        Restablecer todos los filtros
+                    </button>
+                @else
+                    <p class="text-xs text-gray-400 mt-1">Crea tu primer evento pulsando en el botón superior.</p>
+                @endif
             </div>
         @endforelse
     </div>
 
     <!-- ========================================================== -->
-    <!-- VISTA ESCRITORIO (>= 1024px): TABLA 100% RESPONSIVE SIN SCROLL HORIZONTAL -->
+    <!-- VISTA ESCRITORIO (>= 1024px) O MODO TABLA                -->
     <!-- ========================================================== -->
-    <div class="hidden lg:block bg-white dark:bg-slate-900 shadow-sm rounded-2xl border border-gray-200 dark:border-slate-800 overflow-hidden">
+    <div class="{{ $view_mode === 'table' ? 'block overflow-x-auto' : ($view_mode === 'auto' ? 'hidden lg:block' : 'hidden') }} bg-white dark:bg-slate-900 shadow-sm rounded-3xl border border-gray-200 dark:border-slate-800 overflow-hidden mb-6">
         <div class="w-full">
             <table class="w-full divide-y divide-gray-200 dark:divide-slate-800 table-fixed text-left">
                 <thead class="bg-gray-50 dark:bg-slate-950">
@@ -499,7 +679,18 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-4 py-8 text-center text-gray-500 dark:text-gray-400">No hay eventos registrados.</td>
+                            <td colspan="6" class="px-4 py-12 text-center text-gray-500 dark:text-gray-400">
+                                <span class="text-3xl block mb-2">🔍</span>
+                                <p class="font-bold text-sm text-gray-800 dark:text-slate-200">No se han encontrado eventos con los filtros actuales</p>
+                                @if(!empty($search) || $year_filter !== 'all' || $manager_filter !== 'all' || $status_filter !== 'all' || $source_filter !== 'all')
+                                    <p class="text-xs text-gray-400 mt-1 mb-3">Prueba a buscar con otras palabras o restablece los filtros.</p>
+                                    <button type="button" wire:click="resetAllFilters" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs cursor-pointer">
+                                        Restablecer todos los filtros
+                                    </button>
+                                @else
+                                    <p class="text-xs text-gray-400 mt-1">Crea tu primer evento pulsando en el botón superior.</p>
+                                @endif
+                            </td>
                         </tr>
                     @endforelse
                 </tbody>

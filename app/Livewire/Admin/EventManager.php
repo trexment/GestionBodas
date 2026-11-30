@@ -56,6 +56,10 @@ class EventManager extends Component
     public $showCreateModal = false;
     public $status_filter = 'all'; // all, no_response, draft, confirmed, completed, cancelled
     public $source_filter = 'all'; // all, bodas_net, web, instagram, recomendacion, feria, etc.
+    public string $year_filter = 'all'; // all, 2026, 2027, 2028...
+    public string $manager_filter = 'all'; // all, Fran, Miguel, Ezequiel
+    public string $search = ''; // Búsqueda rápida por cliente, evento, lugar, teléfono o fecha
+    public string $view_mode = 'auto'; // auto, cards, table
     public bool $show_completed = false;
     public bool $show_cancelled = false;
 
@@ -68,6 +72,50 @@ class EventManager extends Component
     public function setSourceFilter($source)
     {
         $this->source_filter = $source;
+    }
+
+    /**
+     * Establece el filtro por año / temporada.
+     */
+    public function setYearFilter(string $year): void
+    {
+        $this->year_filter = $year;
+    }
+
+    /**
+     * Establece el filtro por socio responsable de la atención comercial.
+     */
+    public function setManagerFilter(string $manager): void
+    {
+        $this->manager_filter = $manager;
+    }
+
+    /**
+     * Limpia el buscador instantáneo.
+     */
+    public function clearSearch(): void
+    {
+        $this->search = '';
+    }
+
+    /**
+     * Restablece todos los filtros aplicados (búsqueda, año, responsable, estado y canal).
+     */
+    public function resetAllFilters(): void
+    {
+        $this->search = '';
+        $this->year_filter = 'all';
+        $this->manager_filter = 'all';
+        $this->status_filter = 'all';
+        $this->source_filter = 'all';
+    }
+
+    /**
+     * Cambia el modo de visualización (tarjetas / tabla).
+     */
+    public function setViewMode(string $mode): void
+    {
+        $this->view_mode = in_array($mode, ['auto', 'cards', 'table'], true) ? $mode : 'auto';
     }
 
     /**
@@ -1535,15 +1583,77 @@ class EventManager extends Component
             $filteredEvents = $statusPool->values();
         }
 
+        // Años / Temporadas disponibles calculadas dinámicamente
+        $availableYears = $allEvents->map(function ($ev) {
+            return $ev->event_date ? $ev->event_date->format('Y') : null;
+        })->filter()->unique()->sort()->values()->toArray();
+
+        $yearCounts = [
+            'all' => $filteredEvents->count(),
+        ];
+        foreach ($availableYears as $yr) {
+            $yearCounts[$yr] = $filteredEvents->filter(fn($ev) => $ev->event_date && $ev->event_date->format('Y') === (string)$yr)->count();
+        }
+
+        // Conteo por responsable sobre el grupo actual
+        $managerCounts = [
+            'all' => $filteredEvents->count(),
+            'Fran' => $filteredEvents->filter(fn($ev) => ($ev->managed_by ?: '') === 'Fran')->count(),
+            'Miguel' => $filteredEvents->filter(fn($ev) => ($ev->managed_by ?: '') === 'Miguel')->count(),
+            'Ezequiel' => $filteredEvents->filter(fn($ev) => ($ev->managed_by ?: '') === 'Ezequiel')->count(),
+        ];
+
+        // Filtro por Año / Temporada
+        if ($this->year_filter !== 'all') {
+            $filteredEvents = $filteredEvents->filter(fn($ev) => $ev->event_date && $ev->event_date->format('Y') === $this->year_filter)->values();
+        }
+
+        // Filtro por Responsable comercial
+        if ($this->manager_filter !== 'all') {
+            $filteredEvents = $filteredEvents->filter(fn($ev) => ($ev->managed_by ?: '') === $this->manager_filter)->values();
+        }
+
+        // Buscador instantáneo (nombre, cliente, lugar, teléfono, fecha, notas...)
+        if (!empty(trim($this->search))) {
+            $term = mb_strtolower(trim($this->search));
+            $filteredEvents = $filteredEvents->filter(function($ev) use ($term) {
+                $haystack = mb_strtolower(implode(' ', array_filter([
+                    $ev->name,
+                    $ev->location,
+                    $ev->client ? $ev->client->name : null,
+                    $ev->client ? $ev->client->phone : null,
+                    $ev->client ? $ev->client->email : null,
+                    $ev->partner_name,
+                    $ev->partner_phone,
+                    $ev->notes,
+                    $ev->dj ? $ev->dj->name : null,
+                    $ev->managed_by,
+                    $ev->event_date ? $ev->event_date->format('d/m/Y') : null,
+                    $ev->event_date ? $ev->event_date->translatedFormat('F') : null,
+                    $ev->event_date ? $ev->event_date->format('Y') : null,
+                    $ev->event_type_label,
+                    $ev->status_label,
+                ])));
+                return str_contains($haystack, $term);
+            })->values();
+        }
+
         $this->events = $filteredEvents;
 
         return view('livewire.admin.event-manager', [
             'events' => $filteredEvents,
             'statusCounts' => $statusCounts,
             'sourceCounts' => $sourceCounts,
+            'availableYears' => $availableYears,
+            'yearCounts' => $yearCounts,
+            'managerCounts' => $managerCounts,
             'leadSources' => \App\Models\Event::LEAD_SOURCES,
             'urgentNoResponseCount' => $urgentNoResponseCount,
             'expiredOnHoldCount' => $expiredOnHoldCount,
+            'search' => $this->search,
+            'year_filter' => $this->year_filter,
+            'manager_filter' => $this->manager_filter,
+            'view_mode' => $this->view_mode,
         ])->layout('components.layouts.app', ['header' => 'Gestión de Eventos']);
     }
 }
