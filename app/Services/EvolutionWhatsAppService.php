@@ -872,11 +872,12 @@ class EvolutionWhatsAppService
             if (!empty($idsToDelete)) {
                 WhatsAppMessage::whereIn('id', $idsToDelete)->delete();
 
-                // Limpiar también de las notas del evento cualquier línea automática insertada por mensajes contaminados (ej. [WhatsApp de DjEze] o PRUEBA DE AVISO)
-                if (!empty($event->notes) && (str_contains($event->notes, 'DjEze') || str_contains($event->notes, 'PRUEBA DE AVISO AUTOMÁTICO'))) {
+                // Limpiar también de las notas del evento cualquier línea automática insertada por mensajes contaminados (ej. [WhatsApp de DjEze], [WhatsApp de Khalil] o PRUEBA DE AVISO)
+                if (!empty($event->notes) && (str_contains($event->notes, 'DjEze') || str_contains($event->notes, 'Khalil') || str_contains($event->notes, 'PRUEBA DE AVISO AUTOMÁTICO'))) {
                     $lines = preg_split('/\r\n|\r|\n/', (string) $event->notes);
                     $cleanLines = array_filter($lines, function ($line) {
                         return !str_contains($line, '[WhatsApp de DjEze]')
+                            && !str_contains($line, '[WhatsApp de Khalil]')
                             && !str_contains($line, 'PRUEBA DE AVISO AUTOMÁTICO');
                     });
                     $event->update(['notes' => implode("\n", $cleanLines)]);
@@ -1593,13 +1594,37 @@ class EvolutionWhatsAppService
                     if (!is_array($m)) continue;
                     $k = $m['key'] ?? [];
 
+                    // CRÍTICO: Verificar que este registro de Evolution API pertenezca estricta y verdaderamente al $lidJid
+                    // (Evolution API puede ignorar el filtro 'where' en /chat/findMessages y devolver mensajes de toda la instancia)
+                    $msgRemoteJid = (string)($k['remoteJid'] ?? ($m['remoteJid'] ?? ''));
+                    if (!empty($msgRemoteJid) && $msgRemoteJid !== $lidJid) {
+                        continue;
+                    }
+
                     // 2a. ¿Tiene remoteJidAlt o senderPn con número de teléfono?
                     foreach ([$k['remoteJidAlt'] ?? null, $m['remoteJidAlt'] ?? null, $k['senderPn'] ?? null, $m['senderPn'] ?? null] as $alt) {
                         if (!empty($alt) && is_string($alt) && str_contains($alt, '@s.whatsapp.net')) {
                             $candidatePhone = WhatsAppTemplateService::cleanPhone(explode('@', $alt)[0]);
                             if (strlen($candidatePhone) >= 7) {
+                                // Buscar si este teléfono coincide verdaderamente con algún evento registrado
+                                $matchedEvent = null;
+                                try {
+                                    $nationalCandidate = strlen($candidatePhone) > 9 ? substr($candidatePhone, -9) : $candidatePhone;
+                                    $matchedEvent = Event::where(function ($query) use ($candidatePhone, $nationalCandidate) {
+                                        $query->whereHas('client', function ($q) use ($candidatePhone, $nationalCandidate) {
+                                            $q->where('phone', 'LIKE', "%{$nationalCandidate}%")
+                                              ->orWhere('phone', 'LIKE', "%{$candidatePhone}%");
+                                        })
+                                        ->orWhere('partner_phone', 'LIKE', "%{$nationalCandidate}%")
+                                        ->orWhere('partner_phone', 'LIKE', "%{$candidatePhone}%");
+                                    })
+                                    ->orderByRaw("CASE WHEN status IN ('cancelled', 'rejected') THEN 2 WHEN status = 'completed' THEN 1 ELSE 0 END ASC")
+                                    ->orderBy('event_date', 'desc')
+                                    ->first();
+                                } catch (\Throwable $e) {}
+
                                 return [
-                                    'event' => null,
+                                    'event' => $matchedEvent,
                                     'phone' => $candidatePhone,
                                 ];
                             }
