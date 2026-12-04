@@ -12,13 +12,20 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
+            <button type="button" wire:click="setActiveTab('request')" class="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                <span>📨</span>
+                <span>Pedir Valoración a Clientes</span>
+                @if(isset($eventsAwaitingReview) && $eventsAwaitingReview->count() > 0)
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-950/20 text-slate-950 font-black">{{ $eventsAwaitingReview->count() }}</span>
+                @endif
+            </button>
             <a href="{{ $publicReviewsUrl }}" target="_blank" class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition">
                 <span>🌐</span>
                 <span>Ver Página Pública</span>
             </a>
-            <button type="button" wire:click="openCreateModal('bodas_net')" class="inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+            <button type="button" wire:click="openCreateModal('bodas_net')" class="inline-flex items-center gap-1.5 bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-2xs transition cursor-pointer">
                 <span>➕</span>
-                <span>Añadir Reseña (Bodas.net / Google)</span>
+                <span>Importar de Bodas.net / Google</span>
             </button>
         </div>
     </div>
@@ -69,10 +76,16 @@
     </div>
 
     <!-- PESTAÑAS PRINCIPALES -->
-    <div class="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1 border-b border-gray-200 dark:border-slate-800">
+    <div class="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1 border-b border-gray-200 dark:border-slate-800"
+         x-on:open-external-url.window="window.open($event.detail.url, '_blank', 'noopener,noreferrer')">
         <button type="button" wire:click="setActiveTab('reviews')" class="px-4 py-2.5 rounded-t-2xl text-xs sm:text-sm font-extrabold transition whitespace-nowrap cursor-pointer flex items-center gap-2 {{ $activeTab === 'reviews' ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800/80' }}">
-            <span>⭐ Gestión de Reseñas</span>
+            <span>⭐ Reseñas Recibidas</span>
             <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'reviews' ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-slate-800 text-gray-600 dark:text-slate-300' }}">{{ $counts['all'] }}</span>
+        </button>
+
+        <button type="button" wire:click="setActiveTab('request')" class="px-4 py-2.5 rounded-t-2xl text-xs sm:text-sm font-extrabold transition whitespace-nowrap cursor-pointer flex items-center gap-2 {{ $activeTab === 'request' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-slate-800/80' }}">
+            <span>📨 Pedir Valoraciones</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] {{ $activeTab === 'request' ? 'bg-slate-950/20 text-slate-950 font-black' : 'bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-black' }}">{{ isset($eventsAwaitingReview) ? $eventsAwaitingReview->count() : 0 }}</span>
         </button>
 
         <button type="button" wire:click="setActiveTab('settings')" class="px-4 py-2.5 rounded-t-2xl text-xs sm:text-sm font-extrabold transition whitespace-nowrap cursor-pointer flex items-center gap-2 {{ $activeTab === 'settings' ? 'bg-rose-600 text-white shadow-sm' : 'text-gray-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800/80' }}">
@@ -83,6 +96,194 @@
             <span>🌐 Publicar en tu Web (Widget)</span>
         </button>
     </div>
+
+    <!-- ====================================================================== -->
+    <!-- PESTAÑA NUEVA: PEDIR VALORACIONES A CLIENTES (EVENTOS PASADOS + LIBRE) -->
+    <!-- ====================================================================== -->
+    @if($activeTab === 'request')
+        <div class="space-y-6">
+            <!-- Selector de cuenta WhatsApp para envíos -->
+            @if($gatewayActive)
+                <div class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                    <div>
+                        <p class="text-xs font-extrabold text-gray-900 dark:text-white">💬 Cuenta de WhatsApp remitente</p>
+                        <p class="text-[11px] text-gray-500 dark:text-slate-400">Elige desde qué número enviar las solicitudes de valoración (por defecto usa el de la marca de cada evento).</p>
+                    </div>
+                    <select wire:model.live="whatsapp_sender" class="px-3 py-2 text-xs font-bold bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white shrink-0">
+                        <option value="">✨ Automática (según la marca del evento)</option>
+                        @foreach($brands as $bKey => $bDef)
+                            <option value="{{ $bKey }}">{{ $bDef['icon'] }} {{ $bDef['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
+
+            <!-- BLOQUE A: EVENTOS YA REALIZADOS EN EL PANEL -->
+            <div class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-100 dark:border-slate-800 pb-3">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                            <span>🎉</span>
+                            <span>Tus Eventos Realizados (pendientes de valoración)</span>
+                        </h2>
+                        <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                            Cada cliente recibe su enlace privado con el nombre de su evento ya pre-rellenado. Solo tiene que poner estrellas y escribir su opinión.
+                        </p>
+                    </div>
+                    <span class="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 shrink-0">
+                        {{ $eventsAwaitingReview->count() }} {{ $eventsAwaitingReview->count() === 1 ? 'evento' : 'eventos' }}
+                    </span>
+                </div>
+
+                @if($eventsAwaitingReview->isEmpty())
+                    <div class="bg-gray-50 dark:bg-slate-950/60 border border-dashed border-gray-200 dark:border-slate-800 rounded-2xl p-6 text-center text-xs text-gray-500 dark:text-slate-400">
+                        🎉 ¡Todos los eventos realizados que están registrados en la app ya tienen valoración (o todavía no hay eventos marcados como completados/pasados)! Puedes enviar el enlace a cualquier cliente antiguo usando el formulario de abajo.
+                    </div>
+                @else
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        @foreach($eventsAwaitingReview as $ev)
+                            @php
+                                $evPhone = $ev->client?->phone ?: $ev->partner_phone;
+                                $evEmail = $ev->client?->email ?: $ev->client_contact_email;
+                            @endphp
+                            <div class="bg-gray-50/80 dark:bg-slate-950/70 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3" x-data="{ copiedEv: false }">
+                                <div class="space-y-1.5">
+                                    <div class="flex items-start justify-between gap-2">
+                                        <a href="{{ route('admin.events.show', $ev->id) }}" class="font-extrabold text-sm text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 leading-tight">
+                                            {{ $ev->event_type_icon }} {{ $ev->name }}
+                                        </a>
+                                        <span class="text-[11px] font-bold text-gray-500 dark:text-slate-400 shrink-0">
+                                            📅 {{ $ev->event_date?->format('d/m/Y') ?: 'S/F' }}
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-gray-600 dark:text-slate-300">
+                                        👤 <strong>{{ $ev->client?->name ?: 'Sin cliente asignado' }}</strong>
+                                        @if($evPhone) <span class="text-gray-400">• {{ $evPhone }}</span> @endif
+                                    </p>
+                                    @if($ev->location)
+                                        <p class="text-[11px] text-gray-500 dark:text-slate-400">📍 {{ $ev->location }}</p>
+                                    @endif
+                                    @if(!empty($ev->review_requested_at))
+                                        <span class="inline-block text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full">
+                                            ✅ Enlace enviado el {{ \Carbon\Carbon::parse($ev->review_requested_at)->format('d/m/Y') }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <div class="space-y-2 pt-2 border-t border-gray-200/70 dark:border-slate-800">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        @if($evPhone)
+                                            <button type="button"
+                                                    wire:click="requestReviewForEvent({{ $ev->id }})"
+                                                    wire:loading.attr="disabled"
+                                                    class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-3 py-2 rounded-xl shadow-2xs transition cursor-pointer inline-flex items-center justify-center gap-1">
+                                                <span wire:loading.remove wire:target="requestReviewForEvent({{ $ev->id }})">{{ $gatewayActive ? '🚀 Enviar WhatsApp' : '💬 Abrir WhatsApp' }}</span>
+                                                <span wire:loading wire:target="requestReviewForEvent({{ $ev->id }})">⏳ Enviando...</span>
+                                            </button>
+                                        @endif
+
+                                        @if($evEmail)
+                                            <button type="button"
+                                                    wire:click="sendReviewEmailForEvent({{ $ev->id }})"
+                                                    wire:loading.attr="disabled"
+                                                    class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-3 py-2 rounded-xl shadow-2xs transition cursor-pointer inline-flex items-center gap-1"
+                                                    title="Enviar correo a {{ $evEmail }}">
+                                                <span wire:loading.remove wire:target="sendReviewEmailForEvent({{ $ev->id }})">📧 Email</span>
+                                                <span wire:loading wire:target="sendReviewEmailForEvent({{ $ev->id }})">⏳</span>
+                                            </button>
+                                        @endif
+                                    </div>
+
+                                    <div class="flex items-center justify-between text-[11px]">
+                                        <button type="button"
+                                                @click="navigator.clipboard.writeText(@js($ev->public_review_url)); copiedEv = true; setTimeout(() => copiedEv = false, 2000)"
+                                                class="font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                                            <span x-show="!copiedEv">📋 Copiar enlace privado</span>
+                                            <span x-show="copiedEv" x-cloak class="text-emerald-600 dark:text-emerald-400">✅ ¡Copiado!</span>
+                                        </button>
+                                        <a href="{{ $ev->public_review_url }}" target="_blank" class="font-bold text-amber-600 dark:text-amber-400 hover:underline">
+                                            👁️ Ver formulario ↗
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            <!-- BLOQUE B: ENVIAR A CUALQUIER CLIENTE ANTIGUO (AUNQUE NO ESTÉ EN LA APP) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <form wire:submit.prevent="sendQuickReviewRequest" class="lg:col-span-7 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+                    <div>
+                        <h3 class="text-base font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                            <span>📲</span>
+                            <span>Enviar a cualquier cliente antiguo (que no esté en la app)</span>
+                        </h3>
+                        <p class="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                            Perfecto para bodas o eventos de antes de usar esta plataforma. Escribe su nombre y WhatsApp y les llega el mensaje listo con el enlace para rellenar su valoración.
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">Nombre / Pareja *</label>
+                            <input type="text" wire:model="quick_client_name" placeholder="Ej: Laura y Carlos" class="w-full px-3 py-2.5 text-xs sm:text-sm bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white">
+                            @error('quick_client_name') <p class="text-[11px] text-rose-500 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">Teléfono WhatsApp *</label>
+                            <input type="text" wire:model="quick_client_phone" placeholder="Ej: 666 123 456" class="w-full px-3 py-2.5 text-xs sm:text-sm bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white">
+                            @error('quick_client_phone') <p class="text-[11px] text-rose-500 mt-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 dark:text-slate-300 mb-1">Marca</label>
+                            <select wire:model="quick_brand" class="w-full px-3 py-2.5 text-xs sm:text-sm bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white">
+                                @foreach($brands as $bKey => $bDef)
+                                    <option value="{{ $bKey }}">{{ $bDef['icon'] }} {{ $bDef['name'] }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="submit" wire:loading.attr="disabled" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-6 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
+                        <span wire:loading.remove wire:target="sendQuickReviewRequest">{{ $gatewayActive ? '🚀 Enviar invitación por WhatsApp ahora' : '💬 Abrir WhatsApp con mensaje listo' }}</span>
+                        <span wire:loading wire:target="sendQuickReviewRequest">⏳ Enviando...</span>
+                    </button>
+                </form>
+
+                <!-- Enlaces directos universales para pegar donde quieras -->
+                <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-3">
+                    <h3 class="text-base font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                        <span>🔗</span>
+                        <span>Enlaces Directos de Valoración</span>
+                    </h3>
+                    <p class="text-xs text-gray-500 dark:text-slate-400">
+                        Puedes copiar cualquiera de estos enlaces y pegarlo en un grupo de WhatsApp, bio de Instagram o email:
+                    </p>
+
+                    <div class="space-y-2">
+                        @foreach($brands as $bKey => $bDef)
+                            @php $bUrl = url('/valorar/' . $bKey); @endphp
+                            <div class="bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2" x-data="{ cp: false }">
+                                <div class="min-w-0">
+                                    <span class="text-[11px] font-extrabold text-gray-900 dark:text-white block">{{ $bDef['icon'] }} {{ $bDef['name'] }}</span>
+                                    <span class="text-[10px] text-gray-500 dark:text-slate-400 truncate block">{{ $bUrl }}</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" @click="navigator.clipboard.writeText(@js($bUrl)); cp = true; setTimeout(() => cp = false, 2000)" class="text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1.5 rounded-lg cursor-pointer">
+                                        <span x-show="!cp">📋 Copiar</span>
+                                        <span x-show="cp" x-cloak>✅</span>
+                                    </button>
+                                    <a href="{{ $bUrl }}" target="_blank" class="text-[11px] font-bold bg-gray-200 dark:bg-slate-800 text-gray-700 dark:text-slate-300 px-2 py-1.5 rounded-lg">↗</a>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 
     <!-- ====================================================================== -->
     <!-- PESTAÑA 1: GESTIÓN Y MODERACIÓN DE RESEÑAS                             -->
@@ -344,13 +545,18 @@
             @empty
                 <div class="col-span-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-10 text-center space-y-3">
                     <span class="text-4xl block">⭐</span>
-                    <h3 class="text-base font-extrabold text-gray-900 dark:text-white">Todavía no hay reseñas en esta vista</h3>
-                    <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 max-w-md mx-auto">
-                        Puedes enviar el enlace de valoración desde la ficha de cualquier evento (botón <strong>⭐ Pedir Valoración</strong>) o añadir aquí las que ya tengas en Bodas.net o Google para mostrarlas juntas en tu web.
+                    <h3 class="text-base font-extrabold text-gray-900 dark:text-white">Todavía no han entrado reseñas en esta vista</h3>
+                    <p class="text-xs sm:text-sm text-gray-500 dark:text-slate-400 max-w-lg mx-auto">
+                        Tus clientes las rellenan desde su móvil en 1 minuto mediante un enlace privado (y si dan 4-5 ⭐ se les copia automáticamente para pegarla en Bodas.net o Google). Pulsa abajo para enviárselo a tus eventos ya realizados:
                     </p>
-                    <button type="button" wire:click="openCreateModal('bodas_net')" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer">
-                        ➕ Añadir primera reseña de Bodas.net / Google
-                    </button>
+                    <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                        <button type="button" wire:click="setActiveTab('request')" class="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl shadow-sm cursor-pointer">
+                            📨 Pedir Valoración a mis Clientes →
+                        </button>
+                        <button type="button" wire:click="openCreateModal('bodas_net')" class="inline-flex items-center gap-1.5 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-300 font-bold text-xs px-4 py-2.5 rounded-xl cursor-pointer">
+                            ➕ Importar una que ya tengo en Bodas.net
+                        </button>
+                    </div>
                 </div>
             @endforelse
         </div>

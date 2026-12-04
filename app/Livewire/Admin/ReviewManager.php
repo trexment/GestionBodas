@@ -21,8 +21,14 @@ class ReviewManager extends Component
 {
     use WithFileUploads;
 
-    // Pestaña activa: 'reviews' | 'settings' | 'widget'
+    // Pestaña activa: 'reviews' | 'request' | 'settings' | 'widget'
     public string $activeTab = 'reviews';
+
+    // Envío rápido a clientes antiguos (que no estén creados como evento en el CRM)
+    public string $quick_client_name = '';
+    public string $quick_client_phone = '';
+    public string $quick_brand = 'nunez_and_son';
+    public string $whatsapp_sender = ''; // cuenta de WhatsApp opcional (auto si vacío)
 
     // Filtros de listado
     public string $statusFilter = 'all'; // all, pending, approved, hidden
@@ -88,12 +94,13 @@ class ReviewManager extends Component
         $this->settingsBrand = $detected;
         $this->widgetBrand = $detected;
         $this->form_brand = $detected;
+        $this->quick_brand = $detected;
         $this->loadBrandSettings($detected);
     }
 
     public function setActiveTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['reviews', 'settings', 'widget'], true) ? $tab : 'reviews';
+        $this->activeTab = in_array($tab, ['reviews', 'request', 'settings', 'widget'], true) ? $tab : 'reviews';
     }
 
     public function loadBrandSettings(string $brandKey): void
@@ -180,10 +187,10 @@ class ReviewManager extends Component
         }
 
         $msg = WhatsAppTemplateService::solicitarValoracion($event);
-        $brandKey = $event->brand_clean ?: Setting::getDetectedBrand();
+        $brandKey = $this->whatsapp_sender !== '' ? $this->whatsapp_sender : ($event->brand_clean ?: Setting::getDetectedBrand());
 
         if (EvolutionWhatsAppService::isEnabled()) {
-            $sent = EvolutionWhatsAppService::sendText($phone, $msg, $brandKey, $event->id);
+            $sent = EvolutionWhatsAppService::sendTextMessage($phone, $msg, $brandKey, $event->id);
             if (!empty($sent['success'])) {
                 $event->update(['review_requested_at' => now()]);
                 $this->dispatch('notify', message: "🚀 Solicitud de valoración enviada por WhatsApp a {$event->name}.");
@@ -198,6 +205,97 @@ class ReviewManager extends Component
         $waUrl = WhatsAppTemplateService::getLink($phone, $msg);
         $this->dispatch('open-external-url', url: $waUrl);
         $this->dispatch('notify', message: "💬 Abriendo WhatsApp para pedir valoración a {$event->name}.");
+    }
+
+    /**
+     * Envía por correo electrónico la invitación de valoración para un evento ya realizado.
+     */
+    public function sendReviewEmailForEvent(int $eventId): void
+    {
+        $event = Event::with('client')->find($eventId);
+        if (!$event) {
+            return;
+        }
+
+        $email = trim((string) ($event->client?->email ?: $event->client_contact_email ?: ''));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->dispatch('notify', message: '⚠️ Este cliente no tiene email válido registrado.', type: 'error');
+            return;
+        }
+
+        $brandKey = $event->brand_clean ?: Setting::getDetectedBrand();
+        $brandInfo = Setting::getBrandInfo($brandKey);
+        $brandName = $brandInfo['name'] ?? 'Núñez and Son';
+        $reviewUrl = $event->public_review_url;
+        $clientName = $event->client?->name ?: $event->name;
+
+        try {
+            $subject = "⭐ ¿Qué tal fue vuestro evento? Tu opinión nos importa — {$brandName}";
+            $html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#0f172a;color:#f8fafc;border-radius:16px;">'
+                . '<h2 style="color:#fbbf24;margin-top:0;">¡Hola ' . e($clientName) . '! 🥂✨</h2>'
+                . '<p style="color:#cbd5e1;line-height:1.6;">Esperamos que disfrutaseis muchísimo de <strong>' . e($event->name) . '</strong>. Para todo el equipo de <strong>' . e($brandName) . '</strong> fue un auténtico placer acompañaros.</p>'
+                . '<p style="color:#cbd5e1;line-height:1.6;">Si tienes <strong>1 minutito</strong>, nos haría muchísima ilusión que nos dejaras tu valoración y un breve comentario (incluso puedes subir una foto de recuerdo):</p>'
+                . '<div style="text-align:center;margin:28px 0;">'
+                . '<a href="' . e($reviewUrl) . '" target="_blank" style="display:inline-block;background:linear-gradient(135deg,#f59e0b,#f97316);color:#09090b;font-weight:800;font-size:15px;padding:14px 28px;border-radius:12px;text-decoration:none;">⭐ Dejar mi Valoración →</a>'
+                . '</div>'
+                . '<p style="color:#94a3b8;font-size:12px;">Si el botón no funciona, copia este enlace en tu navegador:<br><a href="' . e($reviewUrl) . '" style="color:#fbbf24;">' . e($reviewUrl) . '</a></p>'
+                . '<p style="color:#cbd5e1;margin-top:20px;">¡Mil gracias de corazón!<br><strong>' . e($brandName) . '</strong> 🎧💛</p>'
+                . '</div>';
+
+            \Illuminate\Support\Facades\Mail::html($html, function ($message) use ($email, $subject) {
+                $message->to($email)->subject($subject);
+            });
+
+            $event->update(['review_requested_at' => now()]);
+            $this->dispatch('notify', message: "📧 Correo de solicitud de valoración enviado a {$email}.");
+        } catch (\Throwable $e) {
+            $this->dispatch('notify', message: '⚠️ No se pudo enviar el correo: ' . $e->getMessage(), type: 'error');
+        }
+    }
+
+    /**
+     * Envía el enlace de valoración general por WhatsApp a cualquier cliente antiguo (aunque no esté en el CRM).
+     */
+    public function sendQuickReviewRequest(): void
+    {
+        $this->validate([
+            'quick_client_name' => 'required|string|min:2|max:120',
+            'quick_client_phone' => 'required|string|min:6|max:30',
+            'quick_brand' => 'required|in:nunez_and_son,javnx,mago_leugim',
+        ], [
+            'quick_client_name.required' => 'Escribe el nombre del cliente o pareja.',
+            'quick_client_phone.required' => 'Introduce su teléfono de WhatsApp.',
+        ]);
+
+        $brandInfo = Setting::getBrandInfo($this->quick_brand);
+        $brandName = $brandInfo['name'] ?? 'Núñez and Son';
+        $reviewUrl = url('/valorar/' . $this->quick_brand);
+        $name = trim($this->quick_client_name);
+
+        $msg = "¡Hola {$name}! 👋✨\n\n"
+            . "Estamos renovando nuestra web con opiniones reales de los eventos que hemos hecho y nos encantaría contar con la vuestra.\n\n"
+            . "Si tenéis *1 minutito*, podéis dejarnos vuestra valoración aquí (incluso podéis subir una foto de recuerdo):\n\n"
+            . "⭐ {$reviewUrl}\n\n"
+            . "¡Nos ayudáis un montón! Un abrazo enorme de parte de *{$brandName}* 🎧💛";
+
+        $senderBrand = $this->whatsapp_sender !== '' ? $this->whatsapp_sender : $this->quick_brand;
+
+        if (EvolutionWhatsAppService::isEnabled()) {
+            $sent = EvolutionWhatsAppService::sendTextMessage($this->quick_client_phone, $msg, $senderBrand);
+            if (!empty($sent['success'])) {
+                $this->quick_client_name = '';
+                $this->quick_client_phone = '';
+                $this->dispatch('notify', message: "🚀 Enlace de valoración enviado por WhatsApp a {$name}.");
+                return;
+            }
+            $errMsg = $sent['error'] ?? $sent['message'] ?? 'No se pudo enviar por pasarela.';
+            $this->dispatch('notify', message: "⚠️ {$errMsg}", type: 'error');
+            return;
+        }
+
+        $waUrl = WhatsAppTemplateService::getLink($this->quick_client_phone, $msg);
+        $this->dispatch('open-external-url', url: $waUrl);
+        $this->dispatch('notify', message: "💬 Abriendo WhatsApp para enviar el enlace a {$name}.");
     }
 
     /**
@@ -549,16 +647,20 @@ class ReviewManager extends Component
 
         $recentEvents = Event::orderByDesc('event_date')->limit(60)->get(['id', 'name', 'event_date', 'location', 'brand']);
 
-        // Eventos recientes celebrados (últimos 120 días) que todavía NO tienen reseña
+        // TODOS los eventos realizados / completados (o cuya fecha ya pasó) que todavía NO tienen reseña
         $reviewedEventIds = $all->pluck('event_id')->filter()->unique()->values()->all();
         $eventsAwaitingReview = Event::with('client')
-            ->whereNotNull('event_date')
-            ->whereDate('event_date', '<=', now()->toDateString())
-            ->whereDate('event_date', '>=', now()->subDays(120)->toDateString())
-            ->whereNotIn('status', ['cancelled', 'rejected', 'no_response', 'on_hold', 'draft'])
+            ->where(function ($q) {
+                $q->where('status', 'completed')
+                  ->orWhere(function ($q2) {
+                      $q2->whereNotNull('event_date')
+                         ->whereDate('event_date', '<=', now()->toDateString())
+                         ->whereNotIn('status', ['cancelled', 'rejected', 'no_response', 'on_hold', 'draft']);
+                  });
+            })
             ->when(!empty($reviewedEventIds), fn ($q) => $q->whereNotIn('id', $reviewedEventIds))
             ->orderByDesc('event_date')
-            ->limit(15)
+            ->limit(50)
             ->get();
 
         return view('livewire.admin.review-manager', [
