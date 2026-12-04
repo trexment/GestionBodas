@@ -1615,5 +1615,33 @@ class WhatsAppTemplateService
              . "📆 Para reservar el día habría que hacer un pago adelantado de *{$dep} € por servicio*, mediante cuenta bancaria o Bizum.\n\n"
              . "Cualquier duda estaremos encantados de contestarles. ¡Un saludo!";
     }
+
+    /**
+     * Genera el mensaje de WhatsApp post-evento para invitar a los clientes/novios a dejar su valoración.
+     */
+    public static function solicitarValoracion(Event $event): string
+    {
+        $clientName = self::resolveCouplesFirstNames($event);
+        $greeting = $clientName !== '' ? "¡Hola {$clientName}!" : "¡Hola!";
+        $brandKey = $event->brand_clean ?? Setting::getDetectedBrand();
+        $brand = Setting::getBrandInfo($brandKey);
+        $brandName = $brand['name'] ?? 'Núñez and Son';
+        $reviewUrl = $event->public_review_url;
+
+        if ($event->is_wedding) {
+            return "{$greeting} 🥂✨\n\n"
+                 . "Esperamos que todavía estéis en una nube tras vuestro gran día (*{$event->name}*). ¡Para nosotros fue un auténtico placer ponerle música y vivirlo con vosotros!\n\n"
+                 . "Si tenéis *1 minutito*, nos haría muchísima ilusión que nos dejarais vuestra valoración y un breve comentario en este enlace privado (incluso podéis subir una foto de recuerdo):\n\n"
+                 . "⭐ {$reviewUrl}\n\n"
+                 . "Vuestras palabras nos ayudan un montón a seguir mejorando y a que otras parejas nos conozcan. ¡Mil gracias de corazón y que seáis muy felices!\n\n"
+                 . "Un abrazo enorme,\n*{$brandName}* 🎧💛";
+        }
+
+        return "{$greeting} 🎉✨\n\n"
+             . "¡Muchísimas gracias por contar con nosotros para *{$event->name}*! Esperamos que lo disfrutarais al máximo.\n\n"
+             . "Si tenéis *1 minutito*, nos encantaría conocer vuestra opinión en este enlace rápido:\n\n"
+             . "⭐ {$reviewUrl}\n\n"
+             . "¡Nos ayuda muchísimo a seguir creciendo! Un abrazo fuerte de parte de todo el equipo de *{$brandName}* 🎧🙌";
+    }
 }
 

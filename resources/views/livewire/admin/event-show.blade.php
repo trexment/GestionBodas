@@ -74,6 +74,14 @@
     $liquidacionMsg = \App\Services\WhatsAppTemplateService::liquidacion($event);
     $liquidacionWaUrl = \App\Services\WhatsAppTemplateService::getLink($clientPhone, $liquidacionMsg);
 
+    $solicitarValoracionMsg = \App\Services\WhatsAppTemplateService::solicitarValoracion($event);
+    $solicitarValoracionWaUrl = \App\Services\WhatsAppTemplateService::getLink($clientPhone, $solicitarValoracionMsg);
+    $eventLatestReview = null;
+    try {
+        \App\Models\EventReview::ensureTableExists();
+        $eventLatestReview = $event->reviews()->first();
+    } catch (\Throwable $e) {}
+
     // Mensajes tácticos de seguimiento si el cliente no responde (Técnica del NO y Psicología Inversa)
     $followupNoMsg = \App\Services\WhatsAppTemplateService::seguimientoPreguntaNo($event);
     $followupNoWaUrl = \App\Services\WhatsAppTemplateService::getLink($clientPhone, $followupNoMsg);
@@ -1682,6 +1690,43 @@
                                     </button>
                                 @else
                                     <a href="{{ $liquidacionWaUrl }}" target="_blank" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] px-2.5 py-1.5 rounded-lg shadow-2xs inline-flex items-center gap-1 whitespace-nowrap transition shrink-0">💬 Enviar</a>
+                                @endif
+                            </div>
+
+                            <!-- Solicitud de Valoración y Reseña Post-Evento -->
+                            <div class="p-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25 flex items-start justify-between gap-2" x-data="{ copiedReviewUrl: false }">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <h4 class="font-bold text-gray-900 dark:text-white text-xs">⭐ Pedir Valoración y Reseña (Post-Evento)</h4>
+                                        @if($eventLatestReview)
+                                            <span class="text-[9px] bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 font-extrabold px-1.5 py-0.5 rounded-full">✅ Recibida ({{ $eventLatestReview->rating }}/5 ★)</span>
+                                        @else
+                                            <span class="text-[9px] bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 font-bold px-1.5 py-0.5 rounded-full">Web + Bodas.net</span>
+                                        @endif
+                                    </div>
+                                    <p class="text-[11px] text-gray-600 dark:text-slate-400 mt-0.5 leading-snug">
+                                        Envía su enlace privado para valorar el evento y copiar su reseña a Bodas.net / Google en 1 clic.
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                                        <button type="button"
+                                                @click="navigator.clipboard.writeText(@js($event->public_review_url)); copiedReviewUrl = true; setTimeout(() => copiedReviewUrl = false, 2500)"
+                                                class="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 hover:underline cursor-pointer">
+                                            <span x-show="!copiedReviewUrl">📋 Copiar enlace</span>
+                                            <span x-show="copiedReviewUrl" x-cloak class="text-emerald-600 dark:text-emerald-400">✅ ¡Enlace copiado!</span>
+                                        </button>
+                                        <a href="{{ $event->public_review_url }}" target="_blank" class="text-[10px] font-bold text-amber-700 dark:text-amber-300 hover:underline">👁️ Ver formulario ↗</a>
+                                        @if($eventLatestReview)
+                                            <a href="{{ route('admin.reviews') }}" class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline">🎨 Crear tarjeta redes →</a>
+                                        @endif
+                                    </div>
+                                </div>
+                                @if($gatewayActive)
+                                    <button type="button" wire:click="sendDirectTemplate('solicitar_valoracion')" wire:loading.attr="disabled" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] px-2.5 py-1.5 rounded-lg shadow-2xs inline-flex items-center gap-1 whitespace-nowrap transition cursor-pointer shrink-0">
+                                        <span wire:loading.remove wire:target="sendDirectTemplate('solicitar_valoracion')">🚀 Pedir</span>
+                                        <span wire:loading wire:target="sendDirectTemplate('solicitar_valoracion')">⏳</span>
+                                    </button>
+                                @else
+                                    <a href="{{ $solicitarValoracionWaUrl }}" target="_blank" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] px-2.5 py-1.5 rounded-lg shadow-2xs inline-flex items-center gap-1 whitespace-nowrap transition shrink-0">💬 Pedir</a>
                                 @endif
                             </div>
 

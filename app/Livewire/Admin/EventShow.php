@@ -4064,6 +4064,9 @@ class EventShow extends Component
         } elseif ($templateKey === 'mesa_dulce_gofres') {
             $text = \App\Services\WhatsAppTemplateService::infoMesaDulceYGofres($this->event, $this->photobooth_provider ?: 'vitoria');
             $title = 'Info Mesas Dulces, Chocolate & Gofres';
+        } elseif ($templateKey === 'solicitar_valoracion') {
+            $text = \App\Services\WhatsAppTemplateService::solicitarValoracion($this->event);
+            $title = 'Solicitud de Valoración / Reseña';
         } elseif (isset($options[$templateKey])) {
             $text = $options[$templateKey]['text'];
             $title = $options[$templateKey]['title'] ?? $templateKey;

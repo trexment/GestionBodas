@@ -69,6 +69,15 @@ Route::get('/contrato/{token}', ContractSign::class)->name('guest.contract');
 // Public Online Quote Review, Dossier PDF Download & Accept/Reject Portal
 Route::get('/propuesta/{token}', \App\Livewire\Guest\QuoteResponse::class)->name('guest.quote.view');
 
+// Public Client Review & Rating Portal (Post-Event + Bodas.net / Google Bridge)
+Route::get('/valorar/{token?}', \App\Livewire\Guest\EventReviewForm::class)->name('guest.review');
+
+// Public Verified Reviews Wall, Embeddable Web Widget & CORS JSON API
+Route::get('/opiniones/{brand?}', [\App\Http\Controllers\ReviewPublicController::class, 'publicPage'])->name('public.reviews');
+Route::get('/widget/reviews', [\App\Http\Controllers\ReviewPublicController::class, 'widget'])->name('public.reviews.widget');
+Route::get('/widget/reviews.js', [\App\Http\Controllers\ReviewPublicController::class, 'widgetScript'])->name('public.reviews.script');
+Route::get('/api/reviews', [\App\Http\Controllers\ReviewPublicController::class, 'apiIndex'])->middleware('throttle:60,1')->name('api.reviews.index');
+
 // Public Guest Live Requests Portal (QR Code) - Rate limited to 40 requests/min
 Route::get('/peticiones/{token}', LiveRequests::class)->middleware('throttle:40,1')->name('guest.requests');
 
@@ -179,6 +188,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/events/{event}/live', DjBoothMode::class)->name('events.live');
             Route::get('/calendar', \App\Livewire\Admin\CalendarManager::class)->name('calendar');
             Route::get('/clients', \App\Livewire\Admin\ClientManager::class)->name('clients');
+            Route::get('/reviews', \App\Livewire\Admin\ReviewManager::class)->name('reviews');
             Route::get('/users', UserManager::class)->name('users');
             Route::get('/music', MusicManager::class)->name('music');
             Route::get('/inventory', \App\Livewire\Admin\InventoryManager::class)->name('inventory');

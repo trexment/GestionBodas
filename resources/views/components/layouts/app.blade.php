@@ -667,6 +667,24 @@
                     <span>Clientes y Novios</span>
                 </a>
 
+                <!-- 4.6. RESEÑAS Y VALORACIONES -->
+                @php
+                    $pendingReviewsSidebarCount = 0;
+                    try {
+                        \App\Models\EventReview::ensureTableExists();
+                        $pendingReviewsSidebarCount = \App\Models\EventReview::where('status', 'pending')->count();
+                    } catch (\Throwable $e) {}
+                @endphp
+                <a href="{{ route('admin.reviews') }}" class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.reviews') ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30' : 'text-slate-300 hover:text-white hover:bg-slate-800/80' }}">
+                    <span class="flex items-center gap-3">
+                        <span class="text-base">⭐</span>
+                        <span>Reseñas y Opiniones</span>
+                    </span>
+                    @if($pendingReviewsSidebarCount > 0)
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black">{{ $pendingReviewsSidebarCount }}</span>
+                    @endif
+                </a>
+
                 <!-- 5. EQUIPO Y PERSONAL (DJs, Asistentes, Admins) -->
                 <a href="{{ route('admin.users') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition {{ request()->routeIs('admin.users') ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30' : 'text-slate-300 hover:text-white hover:bg-slate-800/80' }}">
                     <span class="text-base">👥</span>

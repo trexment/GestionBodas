@@ -489,6 +489,30 @@ class Event extends Model
     }
 
     /**
+     * Relación con las valoraciones y reseñas enviadas por los clientes del evento.
+     */
+    public function reviews()
+    {
+        return $this->hasMany(EventReview::class)->latest();
+    }
+
+    /**
+     * Última reseña registrada para este evento.
+     */
+    public function latestReview()
+    {
+        return $this->hasOne(EventReview::class)->latestOfMany();
+    }
+
+    /**
+     * URL pública personalizada para que los novios/clientes dejen su valoración del evento.
+     */
+    public function getPublicReviewUrlAttribute(): string
+    {
+        return url('/valorar/' . $this->pretty_token);
+    }
+
+    /**
      * Relación con los presupuestos emitidos para el evento.
      */
     public function quotes()
