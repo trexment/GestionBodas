@@ -76,6 +76,7 @@ Route::get('/valorar/{token?}', \App\Livewire\Guest\EventReviewForm::class)->nam
 Route::get('/opiniones/{brand?}', [\App\Http\Controllers\ReviewPublicController::class, 'publicPage'])->name('public.reviews');
 Route::get('/widget/reviews', [\App\Http\Controllers\ReviewPublicController::class, 'widget'])->name('public.reviews.widget');
 Route::get('/widget/reviews.js', [\App\Http\Controllers\ReviewPublicController::class, 'widgetScript'])->name('public.reviews.script');
+Route::get('/widget/native-sync.js', [\App\Http\Controllers\ReviewPublicController::class, 'nativeSyncScript'])->name('public.reviews.native-sync');
 Route::get('/api/reviews', [\App\Http\Controllers\ReviewPublicController::class, 'apiIndex'])->middleware('throttle:60,1')->name('api.reviews.index');
 
 // Public Guest Live Requests Portal (QR Code) - Rate limited to 40 requests/min

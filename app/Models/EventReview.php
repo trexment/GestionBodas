@@ -44,6 +44,10 @@ class EventReview extends Model
         'clicked_google',
         'submitted_ip',
         'approved_at',
+        'published_to_instagram_at',
+        'instagram_media_id',
+        'published_to_facebook_at',
+        'facebook_post_id',
     ];
 
     protected $casts = [
@@ -59,6 +63,8 @@ class EventReview extends Model
         'clicked_google' => 'boolean',
         'admin_replied_at' => 'datetime',
         'approved_at' => 'datetime',
+        'published_to_instagram_at' => 'datetime',
+        'published_to_facebook_at' => 'datetime',
     ];
 
     public const SOURCES = [
@@ -137,7 +143,27 @@ class EventReview extends Model
                     $table->boolean('clicked_google')->default(false);
                     $table->string('submitted_ip', 64)->nullable();
                     $table->timestamp('approved_at')->nullable();
+                    $table->timestamp('published_to_instagram_at')->nullable();
+                    $table->string('instagram_media_id', 120)->nullable();
+                    $table->timestamp('published_to_facebook_at')->nullable();
+                    $table->string('facebook_post_id', 120)->nullable();
                     $table->timestamps();
+                });
+            } else {
+                // Asegurar columnas de publicación en redes sociales si la tabla ya existía
+                if (!Schema::hasColumn('event_reviews', 'published_to_instagram_at')) {
+                    Schema::table('event_reviews', function (Blueprint $table) {
+                        $table->timestamp('published_to_instagram_at')->nullable()->after('approved_at');
+                        $table->string('instagram_media_id', 120)->nullable()->after('published_to_instagram_at');
+                        $table->timestamp('published_to_facebook_at')->nullable()->after('instagram_media_id');
+                        $table->string('facebook_post_id', 120)->nullable()->after('published_to_facebook_at');
+                    });
+                }
+            }
+
+            if (Schema::hasTable('events') && !Schema::hasColumn('events', 'review_requested_at')) {
+                Schema::table('events', function (Blueprint $table) {
+                    $table->timestamp('review_requested_at')->nullable();
                 });
             }
         } catch (\Throwable $e) {

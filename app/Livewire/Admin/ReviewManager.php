@@ -5,6 +5,9 @@ namespace App\Livewire\Admin;
 use App\Models\Event;
 use App\Models\EventReview;
 use App\Models\Setting;
+use App\Services\EvolutionWhatsAppService;
+use App\Services\SocialPublishService;
+use App\Services\WhatsAppTemplateService;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -55,7 +58,7 @@ class ReviewManager extends Component
     public bool $showSocialModal = false;
     public ?array $socialReviewData = null;
 
-    // Configuración de enlaces externos por marca (Bodas.net, Google, Instagram)
+    // Configuración de enlaces externos por marca (Bodas.net, Google, Instagram, Meta Graph API)
     public string $settingsBrand = 'nunez_and_son';
     public string $cfg_bodas_net_url = '';
     public string $cfg_bodas_net_profile_url = '';
@@ -63,6 +66,15 @@ class ReviewManager extends Component
     public string $cfg_instagram_handle = '';
     public string $cfg_default_hashtags = '';
     public bool $cfg_auto_approve_five_stars = false;
+    public string $cfg_meta_page_id = '';
+    public string $cfg_meta_instagram_id = '';
+    public string $cfg_meta_access_token = '';
+    public ?string $metaTestResult = null;
+    public bool $metaTestOk = false;
+
+    // Feedback al publicar en redes desde el Estudio de Tarjetas
+    public ?string $socialPublishFeedback = null;
+    public bool $socialPublishOk = false;
 
     // Opciones de previsualización del Widget embebible
     public string $widgetBrand = 'nunez_and_son';
@@ -87,6 +99,7 @@ class ReviewManager extends Component
     public function loadBrandSettings(string $brandKey): void
     {
         $this->settingsBrand = $brandKey;
+        $this->metaTestResult = null;
         $cfg = EventReview::getBrandReviewSettings($brandKey);
         $this->cfg_bodas_net_url = $cfg['bodas_net_url'];
         $this->cfg_bodas_net_profile_url = $cfg['bodas_net_profile_url'];
@@ -94,6 +107,11 @@ class ReviewManager extends Component
         $this->cfg_instagram_handle = $cfg['instagram_handle'];
         $this->cfg_default_hashtags = $cfg['default_hashtags'];
         $this->cfg_auto_approve_five_stars = (bool) $cfg['auto_approve_five_stars'];
+
+        $meta = SocialPublishService::getMetaConfig($brandKey);
+        $this->cfg_meta_page_id = $meta['page_id'];
+        $this->cfg_meta_instagram_id = $meta['instagram_id'];
+        $this->cfg_meta_access_token = $meta['access_token'];
     }
 
     public function saveBrandSettings(): void
@@ -104,6 +122,9 @@ class ReviewManager extends Component
             'cfg_google_review_url' => 'nullable|url|max:500',
             'cfg_instagram_handle' => 'nullable|string|max:80',
             'cfg_default_hashtags' => 'nullable|string|max:400',
+            'cfg_meta_page_id' => 'nullable|string|max:120',
+            'cfg_meta_instagram_id' => 'nullable|string|max:120',
+            'cfg_meta_access_token' => 'nullable|string|max:1000',
         ], [
             'cfg_bodas_net_url.url' => 'Introduce una URL válida que empiece por https://...',
             'cfg_bodas_net_profile_url.url' => 'Introduce una URL válida que empiece por https://...',
@@ -118,7 +139,77 @@ class ReviewManager extends Component
         Setting::set($prefix . 'default_hashtags', trim($this->cfg_default_hashtags));
         Setting::set($prefix . 'auto_approve_five_stars', $this->cfg_auto_approve_five_stars ? '1' : '0');
 
-        $this->dispatch('notify', message: '✅ Enlaces de Bodas.net, Google y redes guardados correctamente.');
+        SocialPublishService::saveMetaConfig(
+            $this->settingsBrand,
+            $this->cfg_meta_page_id,
+            $this->cfg_meta_instagram_id,
+            $this->cfg_meta_access_token
+        );
+
+        $this->dispatch('notify', message: '✅ Enlaces de Bodas.net, Google y conexión Meta guardados correctamente.');
+    }
+
+    public function testMetaConnection(): void
+    {
+        SocialPublishService::saveMetaConfig(
+            $this->settingsBrand,
+            $this->cfg_meta_page_id,
+            $this->cfg_meta_instagram_id,
+            $this->cfg_meta_access_token
+        );
+
+        $res = SocialPublishService::testConnection($this->settingsBrand);
+        $this->metaTestOk = (bool) ($res['ok'] ?? false);
+        $this->metaTestResult = (string) ($res['message'] ?? '');
+    }
+
+    /**
+     * Envía directamente por WhatsApp la invitación para valorar un evento ya celebrado.
+     */
+    public function requestReviewForEvent(int $eventId): void
+    {
+        $event = Event::with('client')->find($eventId);
+        if (!$event) {
+            return;
+        }
+
+        $phone = $event->client?->phone ?: $event->partner_phone;
+        if (empty($phone)) {
+            $this->dispatch('notify', message: '⚠️ Este evento no tiene teléfono registrado. Puedes copiar el enlace y enviarlo manualmente.', type: 'error');
+            return;
+        }
+
+        $msg = WhatsAppTemplateService::solicitarValoracion($event);
+        $brandKey = $event->brand_clean ?: Setting::getDetectedBrand();
+
+        if (EvolutionWhatsAppService::isEnabled()) {
+            $sent = EvolutionWhatsAppService::sendText($phone, $msg, $brandKey, $event->id);
+            if (!empty($sent['success'])) {
+                $event->update(['review_requested_at' => now()]);
+                $this->dispatch('notify', message: "🚀 Solicitud de valoración enviada por WhatsApp a {$event->name}.");
+                return;
+            }
+            $errMsg = $sent['error'] ?? $sent['message'] ?? 'No se pudo enviar por pasarela.';
+            $this->dispatch('notify', message: "⚠️ {$errMsg}", type: 'error');
+            return;
+        }
+
+        $event->update(['review_requested_at' => now()]);
+        $waUrl = WhatsAppTemplateService::getLink($phone, $msg);
+        $this->dispatch('open-external-url', url: $waUrl);
+        $this->dispatch('notify', message: "💬 Abriendo WhatsApp para pedir valoración a {$event->name}.");
+    }
+
+    /**
+     * Marca manualmente como ya solicitada la valoración (o descartada temporalmente).
+     */
+    public function markReviewRequested(int $eventId): void
+    {
+        $event = Event::find($eventId);
+        if ($event) {
+            $event->update(['review_requested_at' => now()]);
+            $this->dispatch('notify', message: '✅ Marcado como solicitud enviada.');
+        }
     }
 
     public function approveReview(int $id): void
@@ -324,8 +415,13 @@ class ReviewManager extends Component
             . ($review->event_date ? "📅 " . $review->event_date->format('d/m/Y') . "\n" : "")
             . "\n" . ($brandCfg['default_hashtags'] ?? '');
 
+        $metaCfg = SocialPublishService::getMetaConfig($review->brand);
+        $this->socialPublishFeedback = null;
+        $this->socialPublishOk = false;
+
         $this->socialReviewData = [
             'id' => $review->id,
+            'brand' => $review->brand,
             'author_name' => $review->author_name,
             'rating' => (int) $review->rating,
             'title' => (string) ($review->title ?? ''),
@@ -339,15 +435,73 @@ class ReviewManager extends Component
             'brand_logo' => $brandInfo['logo_url'] ?? null,
             'instagram_handle' => $brandCfg['instagram_handle'] ?? '@nunezandson',
             'copy_text' => $copyText,
+            'facebook_ready' => (bool) $metaCfg['facebook_ready'],
+            'instagram_ready' => (bool) $metaCfg['instagram_ready'],
+            'published_to_instagram_at' => $review->published_to_instagram_at?->format('d/m/Y H:i'),
+            'published_to_facebook_at' => $review->published_to_facebook_at?->format('d/m/Y H:i'),
         ];
 
         $this->showSocialModal = true;
+    }
+
+    /**
+     * Publica directamente la tarjeta generada en el Canvas a Facebook Page o Instagram Business (Meta Graph API).
+     */
+    public function publishSocialCard(int $reviewId, string $platform, string $dataUrl, string $caption, bool $asStory = false): void
+    {
+        $review = EventReview::find($reviewId);
+        if (!$review) {
+            $this->socialPublishOk = false;
+            $this->socialPublishFeedback = 'Reseña no encontrada.';
+            return;
+        }
+
+        $saved = SocialPublishService::saveCardImageFromDataUrl($dataUrl, $review->id);
+        if (empty($saved['ok'])) {
+            $this->socialPublishOk = false;
+            $this->socialPublishFeedback = $saved['message'] ?? 'No se pudo preparar la imagen.';
+            return;
+        }
+
+        if ($platform === 'facebook') {
+            $res = SocialPublishService::publishToFacebook($review->brand, $saved['url'], $caption);
+            if (!empty($res['ok'])) {
+                $review->update([
+                    'published_to_facebook_at' => now(),
+                    'facebook_post_id' => $res['post_id'] ?? null,
+                ]);
+                if ($this->socialReviewData) {
+                    $this->socialReviewData['published_to_facebook_at'] = now()->format('d/m/Y H:i');
+                }
+            }
+        } elseif ($platform === 'instagram') {
+            $res = SocialPublishService::publishToInstagram($review->brand, $saved['url'], $caption, $asStory);
+            if (!empty($res['ok'])) {
+                $review->update([
+                    'published_to_instagram_at' => now(),
+                    'instagram_media_id' => $res['media_id'] ?? null,
+                ]);
+                if ($this->socialReviewData) {
+                    $this->socialReviewData['published_to_instagram_at'] = now()->format('d/m/Y H:i');
+                }
+            }
+        } else {
+            $res = ['ok' => false, 'message' => 'Plataforma no soportada.'];
+        }
+
+        $this->socialPublishOk = (bool) ($res['ok'] ?? false);
+        $this->socialPublishFeedback = (string) ($res['message'] ?? '');
+
+        if ($this->socialPublishOk) {
+            $this->dispatch('notify', message: $this->socialPublishFeedback);
+        }
     }
 
     public function closeSocialCardModal(): void
     {
         $this->showSocialModal = false;
         $this->socialReviewData = null;
+        $this->socialPublishFeedback = null;
     }
 
     public function render()
@@ -395,6 +549,18 @@ class ReviewManager extends Component
 
         $recentEvents = Event::orderByDesc('event_date')->limit(60)->get(['id', 'name', 'event_date', 'location', 'brand']);
 
+        // Eventos recientes celebrados (últimos 120 días) que todavía NO tienen reseña
+        $reviewedEventIds = $all->pluck('event_id')->filter()->unique()->values()->all();
+        $eventsAwaitingReview = Event::with('client')
+            ->whereNotNull('event_date')
+            ->whereDate('event_date', '<=', now()->toDateString())
+            ->whereDate('event_date', '>=', now()->subDays(120)->toDateString())
+            ->whereNotIn('status', ['cancelled', 'rejected', 'no_response', 'on_hold', 'draft'])
+            ->when(!empty($reviewedEventIds), fn ($q) => $q->whereNotIn('id', $reviewedEventIds))
+            ->orderByDesc('event_date')
+            ->limit(15)
+            ->get();
+
         return view('livewire.admin.review-manager', [
             'reviews' => $filtered->values(),
             'counts' => $counts,
@@ -402,6 +568,8 @@ class ReviewManager extends Component
             'brands' => Setting::getAvailableBrands(),
             'sources' => EventReview::SOURCES,
             'recentEvents' => $recentEvents,
+            'eventsAwaitingReview' => $eventsAwaitingReview,
+            'gatewayActive' => EvolutionWhatsAppService::isEnabled(),
             'widgetIframeUrl' => url('/widget/reviews?brand=' . urlencode($this->widgetBrand) . '&theme=' . urlencode($this->widgetTheme) . '&limit=' . $this->widgetLimit),
             'widgetScriptUrl' => url('/widget/reviews.js'),
             'publicReviewsUrl' => url('/opiniones/' . $this->widgetBrand),

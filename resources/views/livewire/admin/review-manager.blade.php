@@ -88,6 +88,74 @@
     <!-- PESTAÑA 1: GESTIÓN Y MODERACIÓN DE RESEÑAS                             -->
     <!-- ====================================================================== -->
     @if($activeTab === 'reviews')
+        <!-- BANDEJA INTELIGENTE: EVENTOS CELEBRADOS SIN VALORACIÓN TODAVÍA -->
+        @if(isset($eventsAwaitingReview) && $eventsAwaitingReview->isNotEmpty())
+            <div class="bg-gradient-to-r from-amber-50 via-orange-50/70 to-indigo-50/60 dark:from-amber-950/30 dark:via-slate-900 dark:to-indigo-950/30 border border-amber-300/80 dark:border-amber-800/70 rounded-3xl p-4 sm:p-5 shadow-xs space-y-3"
+                 x-data="{ openPendingEvents: true }"
+                 x-on:open-external-url.window="window.open($event.detail.url, '_blank', 'noopener,noreferrer')">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-xl p-2 bg-amber-100 dark:bg-amber-900/60 rounded-xl">🎉</span>
+                        <div>
+                            <h3 class="text-xs sm:text-sm font-extrabold text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                                <span>Eventos celebrados pendientes de pedir valoración</span>
+                                <span class="px-2 py-0.2 rounded-full text-[10px] bg-amber-500 text-slate-950 font-black">{{ $eventsAwaitingReview->count() }}</span>
+                            </h3>
+                            <p class="text-[11px] text-amber-800/90 dark:text-slate-400">
+                                Eventos pasados de los últimos meses que aún no han dejado reseña. Pídesela en 1 clic por WhatsApp.
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" @click="openPendingEvents = !openPendingEvents" class="text-xs font-bold text-amber-800 dark:text-amber-300 hover:underline cursor-pointer">
+                        <span x-show="openPendingEvents">Ocultar ▲</span>
+                        <span x-show="!openPendingEvents" x-cloak>Mostrar ▼</span>
+                    </button>
+                </div>
+
+                <div x-show="openPendingEvents" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                    @foreach($eventsAwaitingReview as $ev)
+                        <div class="bg-white/95 dark:bg-slate-900/95 border border-amber-200/80 dark:border-slate-800 rounded-2xl p-3 flex flex-col justify-between gap-2.5 shadow-2xs" x-data="{ copiedEv: false }">
+                            <div class="min-w-0">
+                                <div class="flex items-center justify-between gap-2">
+                                    <a href="{{ route('admin.events.show', $ev->id) }}" class="font-extrabold text-xs text-gray-900 dark:text-white hover:text-indigo-600 dark:hover:text-indigo-400 truncate">
+                                        {{ $ev->event_type_icon }} {{ $ev->name }}
+                                    </a>
+                                    <span class="text-[10px] font-bold text-gray-500 dark:text-slate-400 shrink-0">
+                                        {{ $ev->event_date?->format('d/m/Y') }}
+                                    </span>
+                                </div>
+                                <p class="text-[11px] text-gray-500 dark:text-slate-400 truncate mt-0.5">
+                                    👤 {{ $ev->client?->name ?: 'Sin cliente' }} @if($ev->location) • 📍 {{ $ev->location }} @endif
+                                </p>
+                                @if(!empty($ev->review_requested_at))
+                                    <span class="inline-block mt-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.2 rounded-full">
+                                        ✅ Pedida el {{ \Carbon\Carbon::parse($ev->review_requested_at)->format('d/m/Y') }}
+                                    </span>
+                                @endif
+                            </div>
+
+                            <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-gray-100 dark:border-slate-800">
+                                <button type="button"
+                                        @click="navigator.clipboard.writeText(@js($ev->public_review_url)); copiedEv = true; setTimeout(() => copiedEv = false, 2000)"
+                                        class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                                    <span x-show="!copiedEv">📋 Copiar enlace</span>
+                                    <span x-show="copiedEv" x-cloak class="text-emerald-600">✅ ¡Copiado!</span>
+                                </button>
+
+                                <button type="button"
+                                        wire:click="requestReviewForEvent({{ $ev->id }})"
+                                        wire:loading.attr="disabled"
+                                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] px-3 py-1.5 rounded-xl shadow-2xs transition cursor-pointer inline-flex items-center gap-1">
+                                    <span wire:loading.remove wire:target="requestReviewForEvent({{ $ev->id }})">{{ $gatewayActive ? '🚀 Pedir por WA' : '💬 Abrir WA' }}</span>
+                                    <span wire:loading wire:target="requestReviewForEvent({{ $ev->id }})">⏳</span>
+                                </button>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         <!-- Barra de filtros -->
         <div class="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-2xs">
             <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
@@ -201,6 +269,12 @@
                             @endif
                             @if($review->clicked_google)
                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">🔍 Fue a Google</span>
+                            @endif
+                            @if($review->published_to_instagram_at)
+                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-fuchsia-100 dark:bg-fuchsia-950/60 text-fuchsia-700 dark:text-fuchsia-300" title="Publicada el {{ $review->published_to_instagram_at->format('d/m/Y H:i') }}">📸 En Instagram</span>
+                            @endif
+                            @if($review->published_to_facebook_at)
+                                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300" title="Publicada el {{ $review->published_to_facebook_at->format('d/m/Y H:i') }}">📘 En Facebook</span>
                             @endif
                             @if(!$review->allow_public_display)
                                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800">🔒 Solo feedback interno</span>
@@ -359,6 +433,57 @@
                         Si está desactivado (recomendado), todas las reseñas pasarán primero a <em>Pendientes</em> para que las aprobéis manualmente con 1 clic. Las reseñas de 1 a 4 estrellas <strong>siempre</strong> requieren aprobación manual.
                     </span>
                 </label>
+
+                <!-- CONEXIÓN DIRECTA META GRAPH API (INSTAGRAM BUSINESS & FACEBOOK PAGES) -->
+                <div class="pt-5 border-t border-gray-200 dark:border-slate-800 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-extrabold text-gray-900 dark:text-white flex items-center gap-2">
+                                <span>🤖</span>
+                                <span>Publicación Directa en Instagram Business y Facebook (Meta Graph API)</span>
+                            </h3>
+                            <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
+                                Opcional: si introduces tus credenciales de Meta Developers, podrás publicar las tarjetas de reseñas con 1 clic directamente en tu Página de Facebook y Feed/Stories de Instagram.
+                            </p>
+                        </div>
+                        <button type="button" wire:click="testMetaConnection" wire:loading.attr="disabled" class="inline-flex items-center gap-1.5 bg-slate-900 dark:bg-slate-800 hover:bg-indigo-600 text-white font-bold text-xs px-3.5 py-2 rounded-xl border border-slate-700 transition cursor-pointer shrink-0">
+                            <span wire:loading.remove wire:target="testMetaConnection">🔌 Probar Conexión Meta</span>
+                            <span wire:loading wire:target="testMetaConnection">⏳ Comprobando...</span>
+                        </button>
+                    </div>
+
+                    @if($metaTestResult)
+                        <div class="p-3 rounded-xl text-xs font-bold border {{ $metaTestOk ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800' }}">
+                            {{ $metaTestResult }}
+                        </div>
+                    @endif
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-extrabold text-gray-700 dark:text-slate-200 mb-1.5">
+                                📘 Facebook Page ID
+                            </label>
+                            <input type="text" wire:model="cfg_meta_page_id" placeholder="Ej: 104928374650123" class="w-full px-3.5 py-2.5 text-sm bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white font-mono">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-extrabold text-gray-700 dark:text-slate-200 mb-1.5">
+                                📸 Instagram Business Account ID
+                            </label>
+                            <input type="text" wire:model="cfg_meta_instagram_id" placeholder="Ej: 17841405793187218" class="w-full px-3.5 py-2.5 text-sm bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white font-mono">
+                        </div>
+
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-extrabold text-gray-700 dark:text-slate-200 mb-1.5">
+                                🔑 Meta Page Access Token (permisos: <code class="text-[11px]">pages_manage_posts</code>, <code class="text-[11px]">instagram_basic</code>, <code class="text-[11px]">instagram_content_publish</code>)
+                            </label>
+                            <input type="password" wire:model="cfg_meta_access_token" placeholder="EAA..." class="w-full px-3.5 py-2.5 text-sm bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-700 rounded-xl text-gray-900 dark:text-white font-mono">
+                            <p class="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
+                                Consejo: si pones primero solo el <strong>Facebook Page ID</strong> y el <strong>Access Token</strong> y pulsas <em>Probar Conexión</em>, el sistema detectará automáticamente tu <strong>Instagram Business Account ID</strong> si la cuenta está vinculada.
+                            </p>
+                        </div>
+                    </div>
+                </div>
 
                 <div class="flex justify-end">
                     <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs sm:text-sm px-6 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
@@ -685,8 +810,54 @@
                                     ⬇️ Descargar PNG HD
                                 </button>
                                 <button type="button" @click="shareNative()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white font-extrabold text-xs sm:text-sm shadow-md transition cursor-pointer">
-                                    📱 Compartir a Redes
+                                    📱 Compartir desde Móvil
                                 </button>
+                            </div>
+
+                            <!-- PUBLICACIÓN DIRECTA EN META (INSTAGRAM & FACEBOOK) -->
+                            <div class="pt-3 border-t border-gray-200 dark:border-slate-800 space-y-2.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">4. Publicación Directa (API Meta)</span>
+                                    @if(!($socialReviewData['facebook_ready'] ?? false) && !($socialReviewData['instagram_ready'] ?? false))
+                                        <button type="button" wire:click="closeSocialCardModal(); setActiveTab('settings')" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                                            ⚙️ Configurar Meta →
+                                        </button>
+                                    @endif
+                                </div>
+
+                                @if(($socialReviewData['facebook_ready'] ?? false) || ($socialReviewData['instagram_ready'] ?? false))
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        @if($socialReviewData['instagram_ready'] ?? false)
+                                            <button type="button"
+                                                    @click="publishDirect('instagram')"
+                                                    :disabled="publishing"
+                                                    class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-fuchsia-600 via-pink-600 to-amber-500 hover:opacity-95 text-white font-extrabold text-xs shadow-sm transition cursor-pointer disabled:opacity-50">
+                                                <span x-show="!publishing">📸 Publicar en Instagram (<span x-text="format === 'story' ? 'Story' : 'Feed'"></span>)</span>
+                                                <span x-show="publishing" x-cloak>⏳ Publicando...</span>
+                                            </button>
+                                        @endif
+
+                                        @if($socialReviewData['facebook_ready'] ?? false)
+                                            <button type="button"
+                                                    @click="publishDirect('facebook')"
+                                                    :disabled="publishing"
+                                                    class="w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-sm transition cursor-pointer disabled:opacity-50">
+                                                <span x-show="!publishing">📘 Publicar en Facebook</span>
+                                                <span x-show="publishing" x-cloak>⏳ Publicando...</span>
+                                            </button>
+                                        @endif
+                                    </div>
+                                @else
+                                    <p class="text-[11px] text-gray-500 dark:text-slate-400 bg-gray-50 dark:bg-slate-950/70 border border-gray-200 dark:border-slate-800 rounded-xl p-2.5">
+                                        Puedes descargar o compartir la imagen ya mismo. Si además quieres publicarla en 1 clic sin salir de la app, añade tus claves en <strong>Enlaces Bodas.net, Google & Redes → Meta Graph API</strong>.
+                                    </p>
+                                @endif
+
+                                @if($socialPublishFeedback)
+                                    <div class="p-2.5 rounded-xl text-xs font-bold border {{ $socialPublishOk ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800' }}">
+                                        {{ $socialPublishFeedback }}
+                                    </div>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -705,6 +876,7 @@
             theme: 'gold',   // 'gold' | 'neon' | 'light'
             caption: data.copy_text || '',
             copiedCaption: false,
+            publishing: false,
             bgImage: null,
 
             init() {
@@ -925,6 +1097,19 @@
                 }
                 this.copiedCaption = true;
                 setTimeout(() => { this.copiedCaption = false; }, 2500);
+            },
+
+            async publishDirect(platform) {
+                const canvas = this.$refs.canvas;
+                if (!canvas || this.publishing) return;
+                this.publishing = true;
+                try {
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+                    const asStory = this.format === 'story';
+                    await this.$wire.publishSocialCard(this.data.id, platform, dataUrl, this.caption, asStory);
+                } finally {
+                    this.publishing = false;
+                }
             }
         };
     }
