@@ -218,7 +218,7 @@ Route::middleware('auth')->group(function () {
                     if ((time() - $lastSync) >= 120) {
                         \App\Models\Setting::set('imap_last_auto_sync', (string) time());
                         try {
-                            app(\App\Services\ImapLeadFetcherService::class)->fetchAllMailboxes();
+                            app(\App\Services\ImapLeadFetcherService::class)->fetchAllActiveMailboxes();
                         } catch (\Throwable $e) {
                             // Silencioso en polling
                         }

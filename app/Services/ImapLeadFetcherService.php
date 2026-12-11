@@ -148,6 +148,14 @@ class ImapLeadFetcherService
     }
 
     /**
+     * Alias compatible para llamadas externas o polling automático.
+     */
+    public function fetchAllMailboxes(?string $specificBrand = null): array
+    {
+        return $this->fetchAllActiveMailboxes($specificBrand);
+    }
+
+    /**
      * Escanea y procesa todos los buzones activos o uno en particular
      */
     public function fetchAllActiveMailboxes(?string $specificBrand = null): array
@@ -238,10 +246,12 @@ class ImapLeadFetcherService
             $rawFromName = $header->from[0]->personal ?? ($header->from[0]->mailbox ?? 'Cliente');
             $fromName = $this->decodeMimeHeader($rawFromName);
             $fromEmail = strtolower(($header->from[0]->mailbox ?? '') . '@' . ($header->from[0]->host ?? ''));
+            $rawReplyToName = $header->reply_to[0]->personal ?? '';
+            $replyToName = $this->decodeMimeHeader($rawReplyToName);
             $subject = $this->decodeMimeHeader($header->subject ?? 'Solicitud de información');
             $body = $this->getNativeBody($stream, $emailNumber);
 
-            $parsed = $this->parseLeadFromEmail($subject, $body, $fromName, $fromEmail, $brandKey);
+            $parsed = $this->parseLeadFromEmail($subject, $body, $fromName, $fromEmail, $brandKey, $replyToName);
 
             // Si el correo proviene de un cliente ya registrado en un evento, guardar la respuesta en su Conversación Registrada
             $this->recordClientEmailReplyIfExisting($fromEmail, $fromName, $subject, $body, $brandKey);
@@ -310,18 +320,21 @@ class ImapLeadFetcherService
             $result['scanned']++;
 
             // Fetch RFC822 full text
-            $fetchLines = $this->sendSocketCmd($socket, "A04 FETCH {$id} (BODY.PEEK[TEXT] BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE TO)])");
+            $fetchLines = $this->sendSocketCmd($socket, "A04 FETCH {$id} (BODY.PEEK[TEXT] BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO SUBJECT DATE TO)])");
             $rawContent = implode("\n", $fetchLines);
 
             $rawSubject = $this->extractHeaderValue($rawContent, 'Subject') ?: 'Solicitud de información';
             $subject = $this->decodeMimeHeader($rawSubject);
             $fromRaw = $this->extractHeaderValue($rawContent, 'From') ?: $user;
+            $replyToRaw = $this->extractHeaderValue($rawContent, 'Reply-To') ?: '';
             $body = $rawContent;
 
             $fromParsed = $this->parseFromHeader($fromRaw);
             $fromName = $this->decodeMimeHeader($fromParsed['name']);
             $fromEmail = strtolower($fromParsed['email']);
-            $parsed = $this->parseLeadFromEmail($subject, $body, $fromName, $fromEmail, $brandKey);
+            $replyToParsed = $replyToRaw !== '' ? $this->parseFromHeader($replyToRaw) : ['name' => '', 'email' => ''];
+            $replyToName = $this->decodeMimeHeader($replyToParsed['name'] ?? '');
+            $parsed = $this->parseLeadFromEmail($subject, $body, $fromName, $fromEmail, $brandKey, $replyToName);
 
             // Si el correo proviene de un cliente ya registrado en un evento, guardar la respuesta en su Conversación Registrada
             $this->recordClientEmailReplyIfExisting($fromEmail, $fromName, $subject, $body, $brandKey);
@@ -356,6 +369,14 @@ class ImapLeadFetcherService
     {
         $text = $rawBody;
 
+        // 0. Si el correo crudo es multipart/alternative con text/plain + text/html, priorizar solo la parte text/plain
+        if (preg_match('/Content-Type:\s*text\/plain[^\r\n]*(?:\r?\n[^\r\n]+)*\r?\n\r?\n(.*?)\r?\n--[A-Za-z0-9_\.\-+=]{6,}/is', $text, $plainMatch)) {
+            $plainCandidate = trim($plainMatch[1]);
+            if (mb_strlen($plainCandidate) >= 20) {
+                $text = $plainCandidate;
+            }
+        }
+
         // 1. Si hay secuencias Quoted-Printable (ej. =C3=A9, =C3=81, cortes de línea =\r\n), decodificarlas
         if (preg_match('/=[0-9A-Fa-f]{2}|=\r?\n/', $text)) {
             $text = quoted_printable_decode($text);
@@ -364,6 +385,7 @@ class ImapLeadFetcherService
         // 2. Eliminar cabeceras MIME residuales de partes multipart
         $text = preg_replace('/^--[^\r\n]+$/m', '', $text);
         $text = preg_replace('/^Content-(?:Type|Transfer-Encoding|Disposition):[^\r\n]*$/mi', '', $text);
+        $text = preg_replace('/^This is a multi-part message in MIME format\.?$/mi', '', $text);
 
         // 3. Eliminar bloques <style>, <head> y <script> completos antes de quitar etiquetas
         $text = preg_replace('/<(style|head|script)\b[^>]*>.*?<\/\1>/is', '', $text);
@@ -385,7 +407,7 @@ class ImapLeadFetcherService
     /**
      * Analizador inteligente de correos para detectar y extraer leads de bodas/eventos
      */
-    public function parseLeadFromEmail(string $subject, string $body, string $fromName, string $fromEmail, string $brandKey): array
+    public function parseLeadFromEmail(string $subject, string $body, string $fromName, string $fromEmail, string $brandKey, ?string $replyToName = null): array
     {
         $subjectClean = $this->decodeMimeHeader($subject);
         $bodyClean = $this->cleanEmailBody($body);
@@ -480,7 +502,7 @@ class ImapLeadFetcherService
             $phone = preg_replace('/[^\d+]/', '', trim($m[0]));
         }
 
-        // 5. Extraer Nombre del Cliente (soporta *Nombre:* Diana Lorena)
+        // 5. Extraer Nombre del Cliente (soporta *Nombre:* Diana Lorena y formato oficial de Bodas.net)
         $clientName = $isPortalEmail ? null : ($fromName ?: 'Cliente Potencial');
         if ($isPortalEmail || str_contains($lowerText, 'nombre')) {
             if (preg_match('/(?:Nombre(?:\s+completo)?|Novios?|Contacto)[\s\*_]*[:\-][\s\*_]*([^\n\r,]+)/iu', $bodyClean, $m)) {
@@ -492,6 +514,44 @@ class ImapLeadFetcherService
                 if (!empty($candidateName) && !str_contains($candidateLower, 'bodas.net') && !str_contains($candidateLower, 'madrigal')) {
                     $clientName = $candidateName;
                 }
+            }
+
+            // 5b. Formato oficial de Bodas.net: "MARWAN LAMCHAOUT se ha puesto en contacto con (NÚÑEZ AND SON) a través de Bodas.net..."
+            if (empty($clientName) && $isBodasNet) {
+                $bodasNamePatterns = [
+                    '/(?:^|\n)\s*([A-ZÁÉÍÓÚÑÜa-záéíóúñü][A-ZÁÉÍÓÚÑÜa-záéíóúñü\s&\.\'\-]{1,70}?)\s+se\s+ha\s+puesto\s+en\s+contacto\s+con\b/iu',
+                    '/(?:^|\n)\s*([A-ZÁÉÍÓÚÑÜa-záéíóúñü][A-ZÁÉÍÓÚÑÜa-záéíóúñü\s&\.\'\-]{1,70}?)\s+(?:te\s+ha\s+enviado|ha\s+solicitado|se\s+ha\s+interesado)/iu',
+                ];
+                foreach ($bodasNamePatterns as $pattern) {
+                    if (preg_match($pattern, $bodyClean, $m)) {
+                        $cand = trim($m[1], " \t\n\r\0\x0B*_\"'");
+                        $candLower = mb_strtolower($cand);
+                        if (!empty($cand)
+                            && !str_contains($candLower, 'bodas.net')
+                            && !str_contains($candLower, 'este usuario')
+                            && !str_contains($candLower, 'solicitud de informaci')) {
+                            $clientName = $cand;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 5c. Fallback por cabecera Reply-To (ej. "Marwan Lamchaout via Bodas.net")
+            if (empty($clientName) && !empty($replyToName)) {
+                $candReply = trim((string) preg_replace('/\s*(?:v[ií]a|a\s+trav[eé]s\s+de)\s+bodas\.net.*$/iu', '', $replyToName));
+                $candReply = trim($candReply, " \t\n\r\0\x0B\"'");
+                $candReplyLower = mb_strtolower($candReply);
+                if (!empty($candReply)
+                    && !str_contains($candReplyLower, 'bodas.net')
+                    && !str_contains($candReplyLower, 'madrigal')) {
+                    $clientName = $candReply;
+                }
+            }
+
+            // Si el nombre viene TODO EN MAYÚSCULAS (ej. "MARWAN LAMCHAOUT"), convertirlo a Title Case elegante
+            if (!empty($clientName) && $clientName === mb_strtoupper($clientName, 'UTF-8') && mb_strlen($clientName) > 3) {
+                $clientName = mb_convert_case(mb_strtolower($clientName, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
             }
         }
 
@@ -581,7 +641,7 @@ class ImapLeadFetcherService
             $eventDate = Carbon::now()->addMonths(3)->format('Y-m-d');
         }
 
-        // 8. Extraer Lugar / Finca / Ciudad (soporta *Lugar:* Álava)
+        // 8. Extraer Lugar / Finca / Ciudad (soporta *Lugar:* Álava y formato Bodas.net "SECTOR: Música / La Rioja")
         $location = 'Por definir';
         if (preg_match('/(?:Lugar|Finca|Restaurante|Espacio|Ubicaci[oó]n|Ciudad|Poblaci[oó]n|Provincia)[\s\*_]*[:\-]?[\s\*_]*([^\n\r,]+)/iu', $bodyClean, $m)) {
             $locClean = trim($m[1], " \t\n\r\0\x0B*_");
@@ -589,6 +649,21 @@ class ImapLeadFetcherService
             $locClean = trim((string)$locClean, " \t\n\r\0\x0B*_");
             if (mb_strlen($locClean) > 1) {
                 $location = $locClean;
+            }
+        } elseif ($isBodasNet && preg_match('/SECTOR[\s\*_]*:[\s\*_]*[^\/\n\r]+\/\s*([^\n\r]+)/iu', $bodyClean, $m)) {
+            $locClean = trim($m[1], " \t\n\r\0\x0B*_");
+            if (mb_strlen($locClean) > 1) {
+                $location = $locClean;
+            }
+        }
+
+        // 8a. Limpiar el boilerplate/pie promocional de Bodas.net antes de guardar notas y clasificar tipo de evento
+        $displayBody = $bodyClean;
+        if ($isBodasNet) {
+            $displayBody = preg_replace('/(?:Responde\s+a\s+tus\s+solicitudes\s+desde\s+tu\s+Men[uú]\s+de\s+Gesti[oó]n|Descarga\s+la\s+app\s+para\s+empresas|Bodas\.net\s+es\s+responsable\s+del\s+tratamiento).*$/is', '', $displayBody);
+            $displayBody = trim((string) $displayBody);
+            if ($displayBody === '') {
+                $displayBody = $bodyClean;
             }
         }
 
@@ -605,18 +680,21 @@ class ImapLeadFetcherService
             $sourceLabel = 'Bodas.net';
         }
 
-        // 9. Tipo de Evento
+        // 9. Tipo de Evento (usando texto sin el pie legal de Bodas.net que dice "app para empresas" y "privacidad")
+        $typeCheckText = mb_strtolower($subjectClean . "\n" . $displayBody);
         $eventType = 'boda';
-        if (str_contains($lowerText, 'empresa') || str_contains($lowerText, 'corporativ')) {
-            $eventType = 'empresa';
-        } elseif (str_contains($lowerText, 'cumplea') || str_contains($lowerText, 'aniversario')) {
-            $eventType = 'cumpleanos';
-        } elseif (str_contains($lowerText, 'comuni')) {
-            $eventType = 'comunion';
-        } elseif (str_contains($lowerText, 'video') || str_contains($lowerText, 'videografo') || str_contains($lowerText, 'videógrafo')) {
-            $eventType = 'videografo';
-        } elseif (str_contains($lowerText, 'fiesta') || str_contains($lowerText, 'privad')) {
-            $eventType = 'otro';
+        if (!$isBodasNet && !str_contains($typeCheckText, 'nos casamos') && !str_contains($typeCheckText, 'nuestra boda')) {
+            if (str_contains($typeCheckText, 'empresa') || str_contains($typeCheckText, 'corporativ')) {
+                $eventType = 'empresa';
+            } elseif (str_contains($typeCheckText, 'cumplea') || str_contains($typeCheckText, 'aniversario')) {
+                $eventType = 'cumpleanos';
+            } elseif (str_contains($typeCheckText, 'comuni')) {
+                $eventType = 'comunion';
+            } elseif (str_contains($typeCheckText, 'video') || str_contains($typeCheckText, 'videografo') || str_contains($typeCheckText, 'videógrafo')) {
+                $eventType = 'videografo';
+            } elseif (str_contains($typeCheckText, 'fiesta') || str_contains($typeCheckText, 'fiesta privada') || str_contains($typeCheckText, 'evento privado')) {
+                $eventType = 'otro';
+            }
         }
 
         return [
@@ -630,8 +708,8 @@ class ImapLeadFetcherService
             'event_type' => $eventType,
             'source' => $sourceLabel,
             'campaign' => $campaign,
-            'body_snippet' => mb_substr($bodyClean, 0, 1000),
-            'full_body' => $bodyClean,
+            'body_snippet' => mb_substr($displayBody, 0, 1000),
+            'full_body' => $displayBody,
             'brand' => $brandKey,
         ];
     }
