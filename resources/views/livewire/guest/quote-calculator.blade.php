@@ -16,7 +16,7 @@
         [
             'title' => '3. Fotomatón, Plataforma 360º y Estaciones Dulces',
             'subtitle' => 'Servicios complementarios para invitados',
-            'keys' => ['pack_duo_360', 'photobooth', 'video_360', 'chocolate_fountain', 'candy_bar', 'waffle_cart'],
+            'keys' => ['pack_duo_360', 'photobooth', 'video_360', 'chocolate_fountain', 'candy_bar'],
         ],
     ];
 
@@ -108,14 +108,6 @@
                                         <span class="text-[11px] bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded">
                                             {{ ($serv['fountains'] ?? 1) == 2 ? '2 Fuentes' : '1 Fuente' }} &bull; {{ $serv['hours'] ?? 2 }} Horas
                                         </span>
-                                        @if(!empty($serv['waffle_corner']))
-                                            <span class="text-[10px] bg-zinc-800 text-amber-400 px-2 py-0.5 rounded">+ Rincón de Gofres</span>
-                                        @endif
-                                    @endif
-                                    @if($key === 'waffle_cart')
-                                        <span class="text-[11px] bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded">
-                                            {{ $serv['hours'] ?? 2 }} Horas
-                                        </span>
                                     @endif
                                 </div>
                             </div>
@@ -194,7 +186,7 @@
                                     @if(isset($services[$key]))
                                         @php
                                             $service = $services[$key];
-                                            $hasSubControls = in_array($key, ['dj', 'cold_sparks', 'extra_hours', 'pack_duo_360', 'photobooth', 'video_360', 'chocolate_fountain', 'waffle_cart'], true);
+                                            $hasSubControls = in_array($key, ['dj', 'cold_sparks', 'extra_hours', 'pack_duo_360', 'photobooth', 'video_360', 'chocolate_fountain'], true);
                                             $spanFull = $service['selected'] && $hasSubControls;
                                         @endphp
                                         <div wire:key="service-{{ $key }}"
@@ -241,10 +233,6 @@
                                                             @elseif($key === 'chocolate_fountain')
                                                                 <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
                                                                     {{ ($service['fountains'] ?? 1) == 2 ? '2 FUENTES' : '1 FUENTE' }} &bull; {{ $service['hours'] ?? 2 }}H
-                                                                </span>
-                                                            @elseif($key === 'waffle_cart')
-                                                                <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-zinc-800 text-zinc-300 border border-zinc-700">
-                                                                    {{ $service['hours'] ?? 2 }}H
                                                                 </span>
                                                             @endif
                                                         @else
@@ -390,7 +378,6 @@
                                                     @php
                                                         $cfF = (int)($service['fountains'] ?? 1);
                                                         $cfH = (int)($service['hours'] ?? 2);
-                                                        $cfWaffle = !empty($service['waffle_corner']);
                                                     @endphp
                                                     <div class="mt-3 pt-3 border-t border-zinc-800 space-y-2" wire:click.stop>
                                                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -398,20 +385,6 @@
                                                             <button type="button" wire:click="setChocolateFountainOption(1, 3)" class="px-2 py-1.5 rounded text-xs font-semibold border transition cursor-pointer {{ $cfF === 1 && $cfH === 3 ? 'bg-amber-500 text-zinc-950 border-amber-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800' }}">1 Fuente &bull; 3h</button>
                                                             <button type="button" wire:click="setChocolateFountainOption(2, 2)" class="px-2 py-1.5 rounded text-xs font-semibold border transition cursor-pointer {{ $cfF === 2 && $cfH === 2 ? 'bg-amber-500 text-zinc-950 border-amber-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800' }}">2 Fuentes &bull; 2h</button>
                                                             <button type="button" wire:click="setChocolateFountainOption(2, 3)" class="px-2 py-1.5 rounded text-xs font-semibold border transition cursor-pointer {{ $cfF === 2 && $cfH === 3 ? 'bg-amber-500 text-zinc-950 border-amber-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800' }}">2 Fuentes &bull; 3h</button>
-                                                        </div>
-                                                        <button type="button" wire:click="toggleChocolateWaffleCorner" class="inline-flex items-center gap-1.5 px-3 py-1 rounded text-[11px] font-semibold border transition cursor-pointer {{ $cfWaffle ? 'bg-zinc-800 text-amber-400 border-amber-500/40' : 'bg-zinc-950 text-zinc-400 border-zinc-800' }}">
-                                                            <span>{{ $cfWaffle ? 'Incluido:' : 'Añadir:' }} Estación adicional de gofres con siropes</span>
-                                                        </button>
-                                                    </div>
-                                                @endif
-
-                                                @if($key === 'waffle_cart')
-                                                    @php $wcH = (int)($service['hours'] ?? 2); @endphp
-                                                    <div class="mt-3 pt-3 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2" wire:click.stop>
-                                                        <span class="text-[11px] font-medium text-zinc-300">Duración Estación de Gofres:</span>
-                                                        <div class="flex flex-wrap items-center gap-1.5">
-                                                            <button type="button" wire:click="setWaffleCartHours(2)" class="px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer {{ $wcH === 2 ? 'bg-amber-500 text-zinc-950 border-amber-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800' }}">2 Horas (~60 uds.)</button>
-                                                            <button type="button" wire:click="setWaffleCartHours(3)" class="px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer {{ $wcH === 3 ? 'bg-amber-500 text-zinc-950 border-amber-400' : 'bg-zinc-950 text-zinc-300 border-zinc-800' }}">3 Horas (~100 uds.)</button>
                                                         </div>
                                                     </div>
                                                 @endif

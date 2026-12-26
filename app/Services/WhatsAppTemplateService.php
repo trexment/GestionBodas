@@ -251,7 +251,7 @@ class WhatsAppTemplateService
             'fotomaton_360' =>
                 "Información y precios: Fotomatón, Plataforma 360º y Pack Dúo - {$companyName}",
             'mesa_dulce_gofres' =>
-                "Información y precios: Mesa Dulce, Fuente de Chocolate y Gofres - {$companyName}",
+                "Información y precios: Mesa Dulce, Fuente de Chocolate y Chuches - {$companyName}",
             'llamada', 'propuesta_llamada' =>
                 "¿Hablamos 10 minutos por teléfono sobre {$targetEventLabel}? - {$companyName}",
             'dossier', 'envio_dossier', 'quote_propuesta', 'resumen_presupuesto' =>
@@ -1059,10 +1059,10 @@ class WhatsAppTemplateService
             ],
             'mesa_dulce_gofres' => [
                 'key' => 'mesa_dulce_gofres',
-                'title' => 'Info & Precios: Mesa Dulce Chocolate, Chuches y Carrito de Gofres',
+                'title' => 'Info & Precios: Mesa Dulce Chocolate y Mesa de Chuches',
                 'stage' => 'Catálogo Extras',
                 'icon' => '🍫',
-                'description' => 'Envía la información completa y tarifas de Mesa Dulce con Fuente de Chocolate (1 o 2 fuentes), Mesa de Solo Chuches y Carrito de Gofres hechos al momento.',
+                'description' => 'Envía la información completa y tarifas de Mesa Dulce con Fuente de Chocolate (1 o 2 fuentes) y Mesa de Solo Chuches.',
                 'text' => self::infoMesaDulceYGofres($event),
             ],
         ];
@@ -1573,7 +1573,7 @@ class WhatsAppTemplateService
         $waffle3h = number_format($pb['waffle_cart_3h'] ?? 550, 0, ',', '.');
         $dep = number_format($pb['deposit_per_service'] ?? 100, 0, ',', '.');
 
-        return "{$greeting} 👋 Os pasamos toda la información y tarifas de nuestras *Mesas Dulces, Fuente de Chocolate y Carrito de Gofres*:\n\n"
+        return "{$greeting} 👋 Os pasamos toda la información y tarifas de nuestras *Mesas Dulces y Fuente de Chocolate*:\n\n"
              . "🍫 *MESA DULCE CON FUENTE DE CHOCOLATE*\n"
              . "- Eligen el chocolate que más les gusta: blanco, negro o con leche.\n"
              . "- Donut de azúcar, gofres cortados y profiteroles de nata.\n"
@@ -1591,8 +1591,7 @@ class WhatsAppTemplateService
              . "   - 3h: *{$f1_3h} €*\n"
              . "• *2 Fuentes de chocolate:*\n"
              . "   - 2h: *{$f2_2h} €*\n"
-             . "   - 3h: *{$f2_3h} €*\n"
-             . "*(Si quieren añadir un rincón con gofres, incluiría 3 biberones de siropes —ej. dulce de leche, Nutella, chocolate blanco— + nata spray: Precio {$waffleExtra} € por unidad)*.\n\n"
+             . "   - 3h: *{$f2_3h} €*\n\n"
              . "────────────────────\n\n"
              . "🍬 *MESA DE SOLO CHUCHES*\n"
              . "Incluye:\n"
@@ -1601,16 +1600,6 @@ class WhatsAppTemplateService
              . "- Globos decorativos.\n"
              . "- Se montaría un par de horas antes y se recogería a la noche o al día siguiente (en caso de sobrar material de cristal...).\n"
              . "💰 *PRECIO:* *{$candyPrice} €*\n\n"
-             . "────────────────────\n\n"
-             . "🧇 *CARRITO DE GOFRES*\n"
-             . "- Gofres hechos al momento.\n"
-             . "- 4 siropes a elegir (ej.: Kinder, Lotus, Nutella, choco blanco, choco leche, pistacho…).\n"
-             . "- 4 ingredientes secos (galleta Lotus molida, Oreo, mini Lacasitos, mini nubes…).\n"
-             . "- Decoración del carrito con globos y banderín con nombre.\n"
-             . "- Servilletas, bandejas y cubiertos.\n\n"
-             . "💰 *PRECIO:*\n"
-             . "• 2 horas (unos 60 gofres): *{$waffle2h} €*\n"
-             . "• 3 horas (unos 100 gofres): *{$waffle3h} €*\n\n"
              . "────────────────────\n\n"
              . "📆 Para reservar el día habría que hacer un pago adelantado de *{$dep} € por servicio*, mediante cuenta bancaria o Bizum.\n\n"
              . "Cualquier duda estaremos encantados de contestarles. ¡Un saludo!";

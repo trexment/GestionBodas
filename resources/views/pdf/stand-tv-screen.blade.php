@@ -722,7 +722,7 @@
                 <span class="service-pill">🎧 Producción DJ, Sonido & Iluminación</span>
                 <span class="service-pill">🌫️ Humo Bajo & Fuego Frío (Chispas)</span>
                 <span class="service-pill">📸 Fotomatón & Plataforma Vídeo 360º</span>
-                <span class="service-pill">🍫 Fuente de Chocolate, Candy Bar & Gofres</span>
+                <span class="service-pill">🍫 Fuente de Chocolate & Candy Bar</span>
                 <span class="service-pill">📲 Álbum de Fotos QR para Invitados</span>
             </div>
 

@@ -445,14 +445,6 @@ class QuoteCalculator extends Component
                 'name' => 'Mesa Dulce (Candy Bar)',
                 'description' => 'Surtido seleccionado de confitería y golosinas con presentación y decoración adaptada al estilo del evento.'
             ],
-            'waffle_cart' => [
-                'selected' => false,
-                'quantity' => 1,
-                'hours' => 2,
-                'icon' => 'GF',
-                'name' => 'Estación de Gofres en Directo',
-                'description' => 'Elaboración de gofres al momento con selección de coberturas y toppings variados.'
-            ],
         ];
 
         $this->updateServiceLabels();
@@ -720,11 +712,7 @@ class QuoteCalculator extends Component
      */
     public function toggleChocolateWaffleCorner()
     {
-        if (!isset($this->services['chocolate_fountain'])) {
-            return;
-        }
-        $this->services['chocolate_fountain']['waffle_corner'] = empty($this->services['chocolate_fountain']['waffle_corner']);
-        $this->services['chocolate_fountain']['selected'] = true;
+        // Deshabilitado: la estación de gofres ya no está disponible para selección
     }
 
     /**

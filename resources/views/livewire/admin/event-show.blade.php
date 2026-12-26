@@ -6235,7 +6235,6 @@
                                     'video_360_enabled' => ['icon' => '🎥', 'label' => 'Plataforma 360º'],
                                     'chocolate_fountain_enabled' => ['icon' => '🍫', 'label' => 'Fuente Chocolate'],
                                     'candy_bar_enabled' => ['icon' => '🍬', 'label' => 'Mesa Chuches'],
-                                    'waffle_cart_enabled' => ['icon' => '🧇', 'label' => 'Carrito Gofres'],
                                 ];
                                 $hasExternalSelected = !empty($quote_services['pack_duo_360']['selected'])
                                     || !empty($quote_services['photobooth']['selected'])
@@ -6248,7 +6247,7 @@
                                 <button type="button" @click="openExternal = !openExternal" class="w-full p-3 flex items-center justify-between gap-2 text-left hover:bg-indigo-50/40 transition cursor-pointer">
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <span class="text-xs font-black uppercase text-indigo-950 tracking-wider flex items-center gap-1.5">
-                                            <span>📸🎥🍫</span> Fotomatón, 360º, Fuentes de Chocolate, Chuches & Gofres
+                                            <span>📸🎥🍫</span> Fotomatón, 360º, Fuentes de Chocolate & Chuches
                                         </span>
                                         @if($hasExternalSelected)
                                             <span class="text-[10px] font-black bg-indigo-600 text-white px-2 py-0.5 rounded-full">Activo</span>
@@ -6262,7 +6261,7 @@
                                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b border-indigo-100 pb-2.5">
                                     <div>
                                         <h6 class="text-xs font-black uppercase text-indigo-950 tracking-wider flex items-center gap-1.5">
-                                            <span>📸🎥🍫</span> Empresas Externas: Fotomatón, 360º, Fuentes de Chocolate, Chuches & Gofres
+                                            <span>📸🎥🍫</span> Empresas Externas: Fotomatón, 360º, Fuentes de Chocolate & Chuches
                                         </h6>
                                         <p class="text-[10px] text-gray-500">
                                             Selecciona el proveedor externo. Solo se muestran los servicios que ofrece <strong>{{ $currentProvData['name'] ?? ucfirst($activeProv) }}</strong>.
@@ -6288,9 +6287,9 @@
                                         <button type="button" wire:click="sendDirectTemplate('fotomaton_360')" class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg transition shrink-0">
                                             <span>📸</span> Info Fotomatón/360 WA
                                         </button>
-                                        @if(!empty($currentProvData['chocolate_fountain_enabled']) || !empty($currentProvData['candy_bar_enabled']) || !empty($currentProvData['waffle_cart_enabled']))
+                                        @if(!empty($currentProvData['chocolate_fountain_enabled']) || !empty($currentProvData['candy_bar_enabled']))
                                             <button type="button" wire:click="sendDirectTemplate('mesa_dulce_gofres')" class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2.5 py-1 rounded-lg transition shrink-0">
-                                                <span>🍫</span> Info Mesa Dulce/Gofres WA
+                                                <span>🍫</span> Info Mesa Dulce WA
                                             </button>
                                         @endif
                                     </div>
@@ -6512,7 +6511,7 @@
                                                         <input type="checkbox" wire:key="q-in-choc-sel-{{ $activeProv }}" wire:model.live="quote_services.chocolate_fountain.selected" class="mt-0.5 rounded text-amber-600 focus:ring-amber-500 h-4 w-4 shrink-0">
                                                         <div class="min-w-0">
                                                             <span class="text-xs font-bold text-gray-900">🍫 Mesa Dulce con Fuente de Chocolate</span>
-                                                            <span class="block text-[10px] text-gray-500">Chocolate blanco/negro/con leche, fruta variada, donuts, gofres cortados, profiteroles, galletas, chocolatinas, chuches y arco de globos (+rincón gofres opcional a {{ number_format($quote_services['chocolate_fountain']['waffle_extra_unit'] ?? 2.90, 2, ',', '.') }}€/ud).</span>
+                                                            <span class="block text-[10px] text-gray-500">Chocolate blanco/negro/con leche, fruta variada, donuts, gofres cortados, profiteroles, galletas, chocolatinas, chuches y arco de globos.</span>
                                                         </div>
                                                     </label>
 
@@ -6597,8 +6596,8 @@
                                         </div>
                                     @endif
 
-                                    @if(!empty($currentProvData['waffle_cart_enabled']) || !empty($quote_services['waffle_cart']['selected']))
-                                        <!-- Carrito de Gofres hechos al momento -->
+                                    @if(!empty($quote_services['waffle_cart']['selected']))
+                                        <!-- Carrito de Gofres (solo visible si ya estaba incluido en un presupuesto anterior) -->
                                         <div wire:key="quote-card-waffle-{{ $activeProv }}" class="p-3 rounded-xl border transition {{ !empty($quote_services['waffle_cart']['selected']) ? 'border-orange-400 bg-orange-50/40' : 'border-gray-200 hover:bg-gray-50' }}">
                                             <div class="flex flex-col gap-2">
                                                 <div class="flex items-start justify-between gap-3">
